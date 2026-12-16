@@ -27,4 +27,4 @@
 - Only when the owner asks. Markdown layout: `CHANGELOG.md` `## Unreleased` with a `Next version: X.Y.Z` line.
 - Version markers, all equal: `VERSION`, `solution/package.json` `version` and the two `version` fields of `solution/package-lock.json`. The root `package.json` has none (dev tooling only). The deploy script reads `VERSION` for the image label and the panel's version check.
 - Heading `## X.Y.Z — YYYY-MM-DD`; annotated tag `vX.Y.Z`; commit message `release: vX.Y.Z`.
-- GitHub release: notes from the version's changelog section. No asset: the product is a Docker image built from the tagged source (`solution/`), and GitHub's source archive is what a user builds from.
+- GitHub release: notes from the version's changelog section, no file attached. The asset is the Docker image: pushing the `vX.Y.Z` tag runs `.github/workflows/image.yml`, which publishes `ghcr.io/vefilippo/ha-dashboard` for amd64 and arm64 as `X.Y.Z`, `X.Y` and `latest` (it fails if `VERSION` differs from the tag). After pushing a tag, watch that run and check the image tag exists. To republish an existing tag: `gh workflow run image.yml -f tag=vX.Y.Z`.
