@@ -9,6 +9,7 @@ import {
   SECTIONS, parseRoute, routeHash, roomSummary, pickerMatches, pickerView, setCover, roomsWithErrors,
 } from '../solution/public/settings-model.js';
 import { sampleConfig } from '../tools/sample-config.js';
+import { defaultConfig } from '../solution/src/default-config.js';
 import * as server from '../solution/src/config.js';
 const { withDefaults, validateConfig } = server;
 
@@ -177,7 +178,8 @@ test('payload round-trip: legacy config without v2 sections gets the defaults', 
   const legacy = sampleConfig();
   for (const k of ['outside', 'energy', 'presets', 'ui', 'lightHold']) delete legacy[k];
   for (const r of legacy.rooms) { delete r.temperature; delete r.humidity; }
-  assert.deepEqual(buildPayload(configToState(withDefaults(legacy))), sampleConfig());
+  const d = defaultConfig();
+  assert.deepEqual(buildPayload(configToState(withDefaults(legacy))), { ...sampleConfig(), outside: d.outside, energy: d.energy, presets: d.presets, ui: d.ui, lightHold: d.lightHold });
 });
 
 test('buildPayload: trims label and preset names, empty select -> null, uppercase rgb, no helper fields', () => {

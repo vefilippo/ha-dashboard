@@ -1,6 +1,7 @@
 // The sample house: the panel's original setup with generic values. Used by the dev server, the fake HA
 // and the tests. A real install starts from defaultConfig() (solution/src/default-config.js), which is empty.
 const SAMPLE = {
+  language: 'it',
   tabletIp: null,
   weather: 'weather.forecast_home',
   residentiGroup: 'group.residenti',

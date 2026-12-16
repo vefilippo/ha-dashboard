@@ -8,6 +8,7 @@ import http from 'node:http';
 import WebSocket from 'ws';
 import { createApp, lockPath } from '../solution/src/server.js';
 import { sampleConfig } from '../tools/sample-config.js';
+import { defaultConfig } from '../solution/src/default-config.js';
 
 const silent = { log() {}, warn() {}, error() {}, info() {} };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -246,8 +247,10 @@ test('PUT old-shape config (no v2 sections) is accepted and defaulted', async ()
   for (const r of old.rooms) { delete r.temperature; delete r.humidity; }
   const r = await fetch(base + '/api/settings', { method: 'PUT', headers: JSON_H, body: JSON.stringify(old) });
   assert.equal(r.status, 200);
-  assert.deepEqual((await r.json()).config, sampleConfig());
-  assert.deepEqual(JSON.parse(fs.readFileSync(configPath, 'utf8')), sampleConfig());
+  const d = defaultConfig();
+  const want = { ...sampleConfig(), outside: d.outside, energy: d.energy, presets: d.presets, ui: d.ui };
+  assert.deepEqual((await r.json()).config, want);
+  assert.deepEqual(JSON.parse(fs.readFileSync(configPath, 'utf8')), want);
 });
 
 test('GET /api/entities filters by domain, sorted by name; bogus -> 400', async () => {
@@ -719,10 +722,10 @@ test('close() with a pending item never fires its deferred call', async () => {
 test('R23 (c): an invalid config file is reported by GET /api/settings until a good save', async () => {
   await start({}, { rooms: 'x' });
   const j = await (await get('/api/settings')).json();
-  assert.match(j.configError.message, /rooms/);
+  assert.deepEqual(j.configError.errors.map((e) => e.code), ['room.list']);
   assert.ok(j.configError.backup.startsWith(`${configPath}.invalid-`));
   assert.ok(fs.existsSync(j.configError.backup));
-  assert.deepEqual(j.config, sampleConfig());
+  assert.deepEqual(j.config, { ...defaultConfig(), language: 'it' });
   const bad = await fetch(base + '/api/settings', { method: 'PUT', headers: JSON_H, body: JSON.stringify({ rooms: 'x' }) });
   assert.equal(bad.status, 400);
   assert.notEqual((await (await get('/api/settings')).json()).configError, null, 'a failed save keeps the error');

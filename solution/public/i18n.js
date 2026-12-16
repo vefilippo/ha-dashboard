@@ -70,7 +70,12 @@ export function fmtDateTime(date, options = {}) {
 // Validation errors travel as { code, params }; this words them ('errors.<code>'), joined with '; '.
 export function renderErrors(errors, tr = active) {
   const say = tr ?? ((key) => key);
-  return (Array.isArray(errors) ? errors : []).map((e) => say(`errors.${e?.code}`, e?.params ?? {})).join('; ');
+  return (Array.isArray(errors) ? errors : []).map((e) => {
+    const key = `errors.${e?.code}`;
+    const text = say(key, e?.params ?? {});
+    // A code this language (and English) has no text for: a generic line naming the code.
+    return text === key ? say('errors.generic', { code: String(e?.code) }) : text;
+  }).join('; ');
 }
 
 // Browser only: fetch the language (and English, the fallback) and make it active.
