@@ -3,6 +3,7 @@
 ## Unreleased
 
 Next version: 0.1.0
+- Continuous integration: GitHub Actions runs `npm run test:all` (node and pytest) on every push to `main` and every pull request; the README shows its status.
 - Public repository: the code is MIT-licensed (the Opossum name, marks and icons are not, see TRADEMARKS.md); a new README with screenshots, the full reference moved to docs/guide.md; examples use generic names, IPs and city.
 - Rooms can turn off through a script ("Spegni con" in Settings): tapping a lit room, and "Spegni tutto", run that script instead of turning the lights off all at once, so Sala can turn its Tavolo bulbs off before the wall switch cuts their power. The room's lights confirm without their wait, as with a scene.
 - Settings in sections: Stanze, Luci, Energia, Casa, Pannello, one at a time (left menu on a computer, tabs on a phone; the address keeps the place). Rooms are a list with summaries and one room editor that shows only the chosen lights (each with its wait, replacing the separate "Attesa luci" list), a shutter select, scenes and sensors; lights, sub-meters and presence automations are added from a search. Colour presets are compact tiles. No change to the saved settings.
