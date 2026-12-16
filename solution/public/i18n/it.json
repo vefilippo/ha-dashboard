@@ -49,5 +49,9 @@
   "errors.preset.name": "Colori ({group}) n. {n}: il nome deve avere da 1 a {max} caratteri",
   "errors.preset.kelvin": "Colori ({group}) n. {n}: kelvin deve essere un numero intero da 1500 a 6500",
   "errors.preset.rgb": "Colori ({group}) n. {n}: il colore deve essere nel formato #rrggbb",
-  "errors.preset.tooMany": "Colori: al massimo {max} in tutto"
+  "errors.preset.tooMany": "Colori: al massimo {max} in tutto",
+  "server.hostRejected": "Host non consentito: apri il pannello tramite indirizzo IP (es. {example})",
+  "errors.request.contentType": "Content-Type deve essere application/json",
+  "errors.request.tooLarge": "richiesta troppo grande",
+  "errors.request.invalidJson": "il contenuto deve essere JSON valido"
 }

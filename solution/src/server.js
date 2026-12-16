@@ -1,7 +1,9 @@
 import http from 'node:http';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
-import { loadConfigWithStatus, saveConfig, validateConfig, withDefaults } from './config.js';
+import { loadConfigWithStatus, saveConfig, validateConfig, withDefaults, setServerEnglish } from './config.js';
+import { listLanguages, readCatalog } from './languages.js';
+import { createTranslator } from '../public/i18n.js';
 import { buildView } from './view-model.js';
 import { resolveIntent, IntentError, undoPlan, scenesTouched } from './intents.js';
 import { createSceneMemory } from './scene-memory.js';
@@ -65,7 +67,18 @@ export function createApp({
   // Sent in the first WS message; a panel reloads when it changes (deploy). Unversioned builds ('dev',
   // VERSION 0.0.0) add the start time, so their deploys reload the panel too (as does a restart).
   const frontendVersion = version === 'dev' ? `dev+${Date.now()}` : String(version);
-  const loaded = loadConfigWithStatus(configPath, { warn: (m) => logger.warn?.(m) });
+  // Interface languages: the catalogs in <publicDir>/i18n (read once; a new file needs a restart).
+  const i18nDir = path.join(publicDir, 'i18n');
+  const languages = listLanguages(i18nDir);
+  const languageCodes = languages.map((l) => l.code);
+  const englishCatalog = readCatalog(i18nDir, 'en');
+  const translators = new Map();
+  const translator = (code) => {
+    if (!translators.has(code)) translators.set(code, createTranslator({ code, catalog: readCatalog(i18nDir, code) ?? englishCatalog, fallback: englishCatalog }));
+    return translators.get(code);
+  };
+  setServerEnglish(translator('en')); // logs and thrown errors word validation codes in English
+  const loaded = loadConfigWithStatus(configPath, { warn: (m) => logger.warn?.(m), languages: languageCodes });
   let config = loaded.config;
   let configError = loaded.error; // ruling R23: shown on the settings page until a good save
   const cache = new Map();
@@ -274,21 +287,21 @@ export function createApp({
 
   async function handleApi(req, res, url) {
     if (url.pathname === '/api/settings') {
-      if (req.method === 'GET') return sendJson(res, 200, { config, residenti: residenti(), version, haUrl, configError });
+      if (req.method === 'GET') return sendJson(res, 200, { config, residenti: residenti(), version, haUrl, configError, languages });
       if (req.method === 'PUT') {
         if (req.headers.origin !== undefined && !originMatchesHost(req.headers.origin, req.headers.host)) {
           return sendText(res, 403, 'Forbidden');
         }
         if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) {
-          return sendJson(res, 415, { errors: ['Content-Type deve essere application/json'] });
+          return sendJson(res, 415, { errors: [{ code: 'request.contentType', params: {} }] });
         }
         const body = await readJson(req);
-        if (body.tooLarge) { res.setHeader('connection', 'close'); return sendJson(res, 413, { errors: ['richiesta troppo grande'] }); }
-        if (body.invalid) return sendJson(res, 400, { errors: ['il contenuto deve essere JSON valido'] });
+        if (body.tooLarge) { res.setHeader('connection', 'close'); return sendJson(res, 413, { errors: [{ code: 'request.tooLarge', params: {} }] }); }
+        if (body.invalid) return sendJson(res, 400, { errors: [{ code: 'request.invalidJson', params: {} }] });
         const next = withDefaults(body.value);
-        const errors = validateConfig(next);
+        const errors = validateConfig(next, { languages: languageCodes });
         if (errors.length) return sendJson(res, 400, { errors });
-        saveConfig(configPath, next);
+        saveConfig(configPath, next, { languages: languageCodes });
         const prevWeather = config.weather;
         config = next;
         configError = null;
@@ -321,7 +334,7 @@ export function createApp({
       const url = new URL(req.url, 'http://localhost');
       const { pathname } = url;
       if (!hostAllowed(req.headers.host)) {
-        return sendText(res, 403, 'Host non consentito: apri il pannello tramite indirizzo IP (es. http://192.168.1.10:8125/)');
+        return sendText(res, 403, translator(config.language)('server.hostRejected', { example: 'http://192.168.1.10:8125/' }));
       }
       if (config.tabletIp && LOCKED_PATHS.has(lockPath(pathname)) && normalizeIp(req.socket.remoteAddress) === config.tabletIp) {
         return sendText(res, 403, 'Forbidden');

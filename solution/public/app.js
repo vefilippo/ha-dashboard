@@ -17,7 +17,8 @@ import { createCasaPage } from './casa.js';
 import { createSheet } from './sheet.js';
 import { createEnergiaPage } from './energia.js';
 import { createClimaPage } from './clima.js';
-import { versionCheck, clockOffset, undoLeftMs, noteTimeouts, errorToast } from './shell-model.js';
+import { versionCheck, languageCheck, clockOffset, undoLeftMs, noteTimeouts, errorToast } from './shell-model.js';
+import { loadLanguage, applyTexts } from './i18n.js';
 
 const STALE_MS = 15000; // no WS message for this long = offline (server heartbeat every 5 s)
 const RECONNECT_MIN_MS = 1000;
@@ -30,6 +31,7 @@ const CLICK_SUPPRESS_MS = 300; // the click right after the swipe's pointerup (e
 const DEFAULT_HOME_AFTER_S = 60;
 const DEFAULT_UNDO_S = 10;
 const NO_RESPONSE = 'Non ha risposto. Riprova.';
+const LANGUAGE_WAIT_MS = 8000;
 
 const $ = (id) => document.getElementById(id);
 
@@ -66,6 +68,8 @@ let everClosed = false;
 let reconnectMs = RECONNECT_MIN_MS;
 let reconnectTimer = null;
 let seenVersion = null; // backend version of the first 'hello' this page got
+let loadedLanguage = null; // the language whose texts this page shows (set before the first render)
+let languageLoading = false;
 let timeoutToasts = {}; // { intentType: at } of pages' own "no response" toasts (see shell-model.js)
 
 function wsUrl() {
@@ -135,6 +139,11 @@ function onMessage(msg) {
     case 'view':
       store.view = msg.view || null;
       store.haConnected = msg.haConnected === true;
+      if (store.view && languageCheck(loadedLanguage, store.view.language).reload) {
+        location.reload(); // Settings switched the language: load the page in the new one
+        return;
+      }
+      if (!loadedLanguage && store.view) startLanguage(store.view.language || 'en');
       break;
     case 'heartbeat':
       store.haConnected = msg.haConnected === true;
@@ -191,7 +200,20 @@ function computeOffline(now) {
 
 let renderQueued = false;
 // Recomputes the offline state; renders when forced (store changed) or when offline flipped.
+// The texts of the view's language load once, before the first render (update() waits for them).
+function startLanguage(code) {
+  if (languageLoading) return;
+  languageLoading = true;
+  loadLanguage(code).then(() => {
+    loadedLanguage = code;
+    document.documentElement.lang = code;
+    applyTexts(document);
+    update();
+  });
+}
+
 function update(force = true) {
+  if (!loadedLanguage) return;
   const now = Date.now();
   if (wsOpen && now - store.lastMessageAt > STALE_MS) dropSocket(); // stale, maybe half-open: reconnect now
   const offline = computeOffline(now);
@@ -486,6 +508,9 @@ function boot() {
   goPage(0);
   connect();
   setInterval(() => update(false), 1000); // staleness check
+  // No view yet after a while (backend unreachable over WS): show the offline state in English rather
+  // than a blank page; the first view in another language then reloads the page once.
+  setTimeout(() => { if (!loadedLanguage) startLanguage('en'); }, LANGUAGE_WAIT_MS);
 }
 
 boot();

@@ -590,3 +590,10 @@ test('offScript: the view carries each room off script (null when none)', () => 
   assert.equal(v.rooms[1].offScript, 'script.sala_spegni');
   assert.equal(v.rooms[0].offScript, null);
 });
+
+test('languages: the view carries the configured language', () => {
+  const cfg = sampleConfig();
+  assert.equal(buildView(cfg, {}, null).language, 'it');
+  cfg.language = 'en';
+  assert.equal(buildView(cfg, {}, null).language, 'en');
+});

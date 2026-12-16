@@ -231,6 +231,7 @@ export function buildView(config, statesById, weatherSummary) {
   const automationsConfigured = presentAutomations.length > 0;
   const { presence, homeCount, residentName, residents } = presenceOf(config, statesById);
   return {
+    language: config.language ?? 'en', // a panel that loaded another language reloads (shell-model languageCheck)
     rooms,
     roomsOnCount: rooms.filter((r) => r.on).length,
     coversOpenCount: rooms.reduce(
