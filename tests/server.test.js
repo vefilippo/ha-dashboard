@@ -65,6 +65,8 @@ beforeEach(() => {
   fs.writeFileSync(path.join(publicDir, 'index.html'), '<h1>panel</h1>');
   fs.writeFileSync(path.join(publicDir, 'settings.html'), '<h1>settings</h1>');
   fs.writeFileSync(path.join(publicDir, 'app.js'), 'console.log(1)');
+  // The real language files: the server lists them and validates config.language against them.
+  fs.cpSync(new URL('../solution/public/i18n/', import.meta.url), path.join(publicDir, 'i18n'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'secret.txt'), 'SECRET');
   configPath = path.join(dir, 'config.json');
 });
@@ -213,7 +215,7 @@ test('PUT invalid -> 400 with errors; config unchanged', async () => {
   assert.deepEqual(JSON.parse(fs.readFileSync(configPath, 'utf8')), sampleConfig());
   const bad = await fetch(base + '/api/settings', { method: 'PUT', headers: JSON_H, body: '{not json' });
   assert.equal(bad.status, 400);
-  assert.deepEqual((await bad.json()).errors, ['il contenuto deve essere JSON valido']);
+  assert.deepEqual((await bad.json()).errors, [{ code: 'request.invalidJson', params: {} }]);
 });
 
 test('PUT body over 64 KB -> 413', async () => {
@@ -221,7 +223,7 @@ test('PUT body over 64 KB -> 413', async () => {
   const r = await fetch(base + '/api/settings', { method: 'PUT', headers: JSON_H, body: 'x'.repeat(70 * 1024) }).catch((e) => e);
   if (r instanceof Response) {
     assert.equal(r.status, 413);
-    assert.deepEqual((await r.json()).errors, ['richiesta troppo grande']);
+    assert.deepEqual((await r.json()).errors, [{ code: 'request.tooLarge', params: {} }]);
   } else assert.ok(r); // connection reset is acceptable for oversized body
 });
 
@@ -427,7 +429,7 @@ test('PUT: foreign Origin -> 403, non-JSON content type -> 415', async () => {
   assert.equal(r.status, 403);
   r = await fetch(base + '/api/settings', { method: 'PUT', headers: { 'content-type': 'text/plain' }, body });
   assert.equal(r.status, 415);
-  assert.deepEqual((await r.json()).errors, ['Content-Type deve essere application/json']);
+  assert.deepEqual((await r.json()).errors, [{ code: 'request.contentType', params: {} }]);
   r = await fetch(base + '/api/settings', { method: 'PUT', headers: { ...JSON_H, origin: base }, body });
   assert.equal(r.status, 200);
 });
@@ -843,4 +845,47 @@ test('offScript: turning a room off runs its off script and its lights skip the 
   ha.emit('state_changed', 'light.alpha', st('light.alpha', 'off'));
   await ws.next((x) => x.type === 'view' && !x.view.rooms.find((r) => r.name === 'Sala').on, 1000);
   ws.close();
+});
+
+// ---------- languages ----------
+
+test('languages: GET /api/settings lists them; a PUT with another language reaches every panel view', async () => {
+  await start();
+  const j = await (await get('/api/settings')).json();
+  assert.deepEqual(j.languages.map((l) => l.code), ['en', 'it']);
+  assert.equal(j.config.language, 'it');
+  const ws = await connectWs();
+  assert.equal((await ws.next((x) => x.type === 'view')).view.language, 'it');
+  const r = await fetch(base + '/api/settings', { method: 'PUT', headers: JSON_H, body: JSON.stringify({ ...sampleConfig(), language: 'en' }) });
+  assert.equal(r.status, 200);
+  assert.equal((await ws.next((x) => x.type === 'view' && x.view.language === 'en', 1500)).view.language, 'en');
+  ws.close();
+});
+
+test('languages: an unknown language is refused with its code', async () => {
+  await start();
+  const r = await fetch(base + '/api/settings', { method: 'PUT', headers: JSON_H, body: JSON.stringify({ ...sampleConfig(), language: 'xx' }) });
+  assert.equal(r.status, 400);
+  assert.deepEqual((await r.json()).errors, [{ code: 'language.unknown', params: { value: 'xx' } }]);
+});
+
+test('languages: request errors of PUT /api/settings are codes too', async () => {
+  await start();
+  const a = await fetch(base + '/api/settings', { method: 'PUT', headers: { 'content-type': 'text/plain' }, body: '{}' });
+  assert.deepEqual((await a.json()).errors, [{ code: 'request.contentType', params: {} }]);
+  const b = await fetch(base + '/api/settings', { method: 'PUT', headers: JSON_H, body: '{oops' });
+  assert.deepEqual((await b.json()).errors, [{ code: 'request.invalidJson', params: {} }]);
+});
+
+const hostText = (host) => new Promise((resolve, reject) => {
+  http.get({ host: '127.0.0.1', port, path: '/healthz', headers: { host } }, (res) => {
+    let b = ''; res.on('data', (d) => { b += d; }); res.on('end', () => resolve({ status: res.statusCode, b }));
+  }).on('error', reject);
+});
+
+test('languages: the foreign-host 403 is in the configured language', async () => {
+  await start({}, { language: 'en' });
+  const r = await hostText('nas.home.arpa:8125');
+  assert.equal(r.status, 403);
+  assert.match(r.b, /Host not allowed: open the panel by its IP address \(e\.g\. http:\/\/192\.168\.1\.10:8125\/\)/);
 });

@@ -78,6 +78,15 @@ export function renderErrors(errors, tr = active) {
   }).join('; ');
 }
 
+// Browser only: fill static markup. data-i18n="key" sets the text; data-i18n-<attr>="key" sets that
+// attribute (aria-label, title, placeholder).
+export function applyTexts(root) {
+  for (const el of root.querySelectorAll('[data-i18n]')) el.textContent = t(el.getAttribute('data-i18n'));
+  for (const attr of ['aria-label', 'title', 'placeholder']) {
+    for (const el of root.querySelectorAll(`[data-i18n-${attr}]`)) el.setAttribute(attr, t(el.getAttribute(`data-i18n-${attr}`)));
+  }
+}
+
 // Browser only: fetch the language (and English, the fallback) and make it active.
 export async function loadLanguage(code) {
   const get = async (c) => {

@@ -14,6 +14,14 @@ export function versionCheck(seen, version) {
   return { seen, reload: version !== seen };
 }
 
+// ---------- language: reload when Settings switched it ----------
+
+// The page loads its texts for the view's language before the first render; a later view in another
+// language (a Settings save) means: reload. Missing values change nothing.
+export function languageCheck(loaded, viewLanguage) {
+  return { reload: typeof loaded === 'string' && typeof viewLanguage === 'string' && viewLanguage !== '' && loaded !== viewLanguage };
+}
+
 // ---------- undo countdown ----------
 
 // Every 'undo' message carries the server clock (now). offset = server - tablet, measured at receipt

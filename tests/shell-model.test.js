@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   versionCheck,
+  languageCheck,
   clockOffset,
   undoLeftMs,
   noteTimeouts,
@@ -68,4 +69,11 @@ test('errorToast: other intent types, other messages and old timeouts still toas
   assert.equal(errorToast(recent, { message: 'no_response', intentType: null }, 1000).toast, true);
   assert.equal(errorToast(recent, { message: 'no_response', intentType: 'light_brightness' }, TIMEOUT_TOAST_WINDOW_MS).toast, false);
   assert.deepEqual(noteTimeouts(recent, null, 5), recent);
+});
+
+test('languageCheck: reload only when a loaded language differs from the view', () => {
+  assert.deepEqual(languageCheck('it', 'it'), { reload: false });
+  assert.deepEqual(languageCheck('it', 'en'), { reload: true });
+  assert.deepEqual(languageCheck(null, 'en'), { reload: false });
+  assert.deepEqual(languageCheck('it', undefined), { reload: false });
 });
