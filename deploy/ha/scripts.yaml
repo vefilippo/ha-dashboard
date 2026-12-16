@@ -1,0 +1,186 @@
+# Home Assistant scripts for the entrance panel.
+# This file has the same shape as HA's scripts.yaml: one top-level key per script.
+# Paste each script separately: Settings -> Automations & scenes -> Scripts -> "Add script"
+# -> "Create new script" -> three-dot menu -> "Edit in YAML". Paste ONLY the body of the script
+# (everything indented under `esci:` / `rientra:`, de-indented by two spaces), save, and make
+# sure the entity ids come out as script.esci and script.rientra (the ids are shown under
+# the script's settings; rename them there if HA picked a different one).
+# Alternatively, if you manage scripts.yaml by hand, append this whole file to it and reload scripts.
+
+esci:
+  alias: Esci di casa
+  description: >-
+    Spegne luci, chiude le tapparelle e avvisa. Si ferma subito se in casa ci sono più
+    residenti di max_home (0 = esci solo se non c'è nessuno, 1 = tollera chi preme il pulsante).
+  mode: single
+  icon: mdi:home-export-outline
+  fields:
+    max_home:
+      name: Residenti ammessi in casa
+      description: Numero massimo di residenti in casa per procedere (default 0).
+      required: false
+      default: 0
+      example: 1
+      selector:
+        number:
+          min: 0
+          max: 10
+          mode: box
+  sequence:
+    # 1. Guard: do nothing if more residents than max_home are home.
+    - if:
+        - condition: template
+          value_template: >-
+            {{ (state_attr('group.residenti', 'entity_id') | map('states') | select('eq', 'home') | list | count)
+               > (max_home | default(0) | int) }}
+      then:
+        - stop: "Troppi residenti in casa (group.residenti > max_home): non faccio nulla"
+    # 2. Lights off once, regardless of shutter state (the loop below only handles shutters).
+    - action: light.turn_off
+      continue_on_error: true
+      target:
+        entity_id:
+          - light.scrivania
+          - light.tv_2
+          - light.switch_12_lightbulb
+        device_id:
+          - 24a4c20ec9ad0762961348e56c58fc6a
+          - d589f52ee07b47fbd5084415c9ee00a2
+          - 1c410c9159d1cee0782b8a55bef7a450
+          - f74b9efadc50a2c9dbbf058eee483719
+          - 501aba5ededc1648768725c6335ebc9e
+          - 457fafb85df0e53219b70c67249fc63b
+          - f483cd899069c2280b9c2cbe9261ffa1
+          - b5f8cfac8c6edadf0a20a58528dda03c
+          - 33112950676c3ed6f663bcaf08b38a80
+          - 480e20d9722223a09efa2f0f6f612257
+    # 3. Today's "leaving" branch, with the studio shutter added and the stale cover removed.
+    - repeat:
+        while:
+          - condition: template
+            value_template: "{{ repeat.index <= 3 }}"   # safety cap: at most 3 iterations
+          - condition: or
+            conditions:
+              - condition: state
+                entity_id: cover.rolling_shutter_switch_4_window_covering
+                state: [open, opening]
+              - condition: state
+                entity_id: cover.rolling_shutter_switch_3_window_covering
+                state: [open, opening]
+              - condition: state
+                entity_id: cover.rolling_shutter_switch_2_window_covering
+                state: [open, opening]
+              - condition: state
+                entity_id: cover.studio_tapparelle_studio
+                state: [open, opening]
+        sequence:
+          - action: light.turn_off
+            continue_on_error: true
+            target:
+              entity_id:
+                - light.scrivania
+                - light.tv_2
+                - light.switch_12_lightbulb
+              device_id:
+                - 24a4c20ec9ad0762961348e56c58fc6a
+                - d589f52ee07b47fbd5084415c9ee00a2
+                - 1c410c9159d1cee0782b8a55bef7a450
+                - f74b9efadc50a2c9dbbf058eee483719
+                - 501aba5ededc1648768725c6335ebc9e
+                - 457fafb85df0e53219b70c67249fc63b
+                - f483cd899069c2280b9c2cbe9261ffa1
+                - b5f8cfac8c6edadf0a20a58528dda03c
+                - 33112950676c3ed6f663bcaf08b38a80
+                - 480e20d9722223a09efa2f0f6f612257
+          - enabled: false
+            action: switch.turn_off
+            target:
+              entity_id: switch.shellytv_switch_0
+          - action: cover.close_cover
+            continue_on_error: true
+            target:
+              entity_id: cover.tapparelle
+          - delay:
+              seconds: 20
+          - if:
+              - condition: or
+                conditions:
+                  - condition: state
+                    entity_id: cover.rolling_shutter_switch_4_window_covering
+                    state: [open, opening]
+                  - condition: state
+                    entity_id: cover.rolling_shutter_switch_2_window_covering
+                    state: [open, opening]
+                  - condition: state
+                    entity_id: cover.rolling_shutter_switch_3_window_covering
+                    state: [open, opening]
+                  - condition: state
+                    entity_id: cover.studio_tapparelle_studio
+                    state: [open, opening]
+            then:
+              - delay:
+                  minutes: 5
+    - action: notify.mobile_app_phone
+      data:
+        message: Casa chiusa!
+
+rientra:
+  alias: Rientro a casa
+  description: Apre le tapparelle, accende TV e luci, poi spegne la luce d'ingresso dopo 2 minuti.
+  mode: single
+  icon: mdi:home-import-outline
+  sequence:
+    - action: cover.open_cover
+      continue_on_error: true
+      target:
+        entity_id: cover.tapparelle
+    - action: switch.turn_on
+      target:
+        entity_id: switch.shellytv_switch_0
+    - action: light.turn_on
+      continue_on_error: true
+      target:
+        entity_id:
+          - light.switch_2_lightbulb
+          - light.tv_2
+          - light.switch_12_lightbulb
+        device_id:
+          - f483cd899069c2280b9c2cbe9261ffa1
+    - delay:
+        minutes: 2
+    - action: light.turn_off
+      continue_on_error: true
+      target:
+        entity_id: light.switch_2_lightbulb
+
+# Sala "Soft" (room scene for the panel and the HA dashboard). The BTicino switch
+# light.switch_12_lightbulb powers the three Tavolo bulbs. When it is off: turn it on and wait
+# (max 5 s) until the bulbs boot and report on; when it is already on the bulbs are powered, no
+# wait. Then set the whole Sala group. Turn-on only: the panel turns the room off itself.
+sala_soft:
+  alias: Sala Soft
+  description: >-
+    Accende la Sala a 3000 K, 75 %. Se il Tavolo è senza corrente, prima dà corrente alle
+    lampadine e aspetta che rispondano.
+  mode: restart
+  icon: mdi:sofa-outline
+  sequence:
+    - if:
+        - condition: state
+          entity_id: light.switch_12_lightbulb
+          state: "off"
+      then:
+        - action: light.turn_on
+          target:
+            entity_id: light.switch_12_lightbulb
+        - wait_template: >-
+            {{ ['light.sala_tavolo_1_tavolo1', 'light.tavolo_2_tavolo_2', 'light.tavolo_3_tavolo_3']
+               | select('is_state', 'on') | list | count == 3 }}
+          timeout: "00:00:05"
+          continue_on_timeout: true
+    - action: light.turn_on
+      target:
+        entity_id: light.luci_sala
+      data:
+        color_temp_kelvin: 3000
+        brightness_pct: 75

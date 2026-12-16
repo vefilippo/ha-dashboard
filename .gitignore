@@ -1,0 +1,12 @@
+.superpowers/
+node_modules/
+.env
+deploy/server/deploy.config.json
+deploy/*.tar
+__pycache__/
+data/
+
+# tablet tooling (local only)
+deploy/tablet/out/
+deploy/tablet/platform-tools/
+deploy/tablet/debloat-approved.txt

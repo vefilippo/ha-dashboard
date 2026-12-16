@@ -1,0 +1,60 @@
+# Replaces the two existing presence automations (same ids, aliases and triggers).
+# Paste each item into its automation's "Edit in YAML" (or merge into automations.yaml).
+# The heavy lifting now lives in script.esci / script.rientra so the panel button can reuse it.
+
+- id: "1742229314356"
+  alias: I'm Leaving Home
+  description: ""
+  mode: single
+  triggers:
+    - trigger: zone
+      entity_id: person.marco
+      zone: zone.home
+      event: leave
+  conditions: []
+  actions:
+    - delay:
+        minutes: 5
+    - condition: not
+      conditions:
+        - condition: zone
+          entity_id: person.marco
+          zone: zone.home
+    # No cooldown here on purpose: script.esci is idempotent, and its last_triggered is set even
+    # when the Residenti guard stops it, so a cooldown could skip a real leave.
+    - action: script.turn_on
+      target:
+        entity_id: script.esci
+      data:
+        variables:
+          max_home: 0
+
+- id: "1742229029740"
+  alias: I'm Coming Home
+  description: ""
+  mode: single
+  triggers:
+    - trigger: zone
+      entity_id: person.marco
+      zone: zone.home
+      event: enter
+    - trigger: state
+      entity_id: sensor.phone_ssid
+      to: Casa_WiFi
+      enabled: false
+  conditions: []
+  actions:
+    - wait_for_trigger:
+        - trigger: state
+          entity_id: binary_sensor.sensore_movimento_ingresso
+          to: "on"
+      timeout:
+        minutes: 20
+      continue_on_timeout: false
+    - condition: template
+      value_template: >-
+        {% set lt = state_attr('script.rientra', 'last_triggered') %}
+        {{ lt is none or (now() - lt).total_seconds() > 600 }}
+    - action: script.turn_on
+      target:
+        entity_id: script.rientra

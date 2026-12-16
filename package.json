@@ -1,0 +1,17 @@
+{
+  "name": "ingresso-dev",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node tools/dev.js",
+    "test": "node --test \"tests/**/*.test.js\"",
+    "test:all": "npm test && python -m pytest deploy -q"
+  },
+  "devDependencies": {
+    "ws": "^8.23.2"
+  },
+  "license": "MIT"
+}

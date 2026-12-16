@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ingresso — Impostazioni</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="settings.css">
+<script type="module" src="settings.js"></script>
+</head>
+<body>
+<header class="top">
+  <h1>Impostazioni</h1>
+  <div class="actions">
+    <span id="dirty" class="dirty" hidden>Non salvato</span>
+    <span id="saved" class="saved" hidden>Salvato</span>
+    <button id="save" class="primary" type="button">Salva</button>
+  </div>
+</header>
+<main>
+  <nav id="secnav" class="secnav" aria-label="Sezioni" hidden>
+    <button type="button" data-sec="stanze">Stanze</button>
+    <button type="button" data-sec="luci">Luci</button>
+    <button type="button" data-sec="energia">Energia</button>
+    <button type="button" data-sec="casa">Casa</button>
+    <button type="button" data-sec="pannello">Pannello</button>
+  </nav>
+  <div id="config-notice" class="errors" role="alert" hidden><strong>Attenzione:</strong> <span id="config-notice-text"></span></div>
+  <div id="errors" class="errors" role="alert" hidden></div>
+  <div id="loading">Caricamento…</div>
+  <form id="form" hidden onsubmit="return false">
+    <section data-sec="stanze" aria-label="Stanze">
+      <div class="rooms-split">
+        <div id="room-pane-list">
+          <div id="room-list" class="room-list"></div>
+          <button id="add-room" class="add" type="button">+ Aggiungi stanza</button>
+          <p class="help">Al massimo 8 stanze (la griglia di Casa è 2 × 4) e una tapparella per stanza.</p>
+        </div>
+        <div id="room-pane-edit">
+          <button id="room-back" class="back" type="button">‹ Stanze</button>
+          <div id="room-edit" class="card"></div>
+        </div>
+      </div>
+    </section>
+
+    <section data-sec="luci" aria-label="Luci" hidden>
+      <h2>Colori</h2>
+      <p class="help">Preimpostazioni del foglio "Regola luci": i bianchi per tutte le luci a temperatura di colore, i colori per le luci RGB. <span id="preset-count" class="count"></span></p>
+      <h3>Bianchi</h3>
+      <div id="whites" class="tiles"></div>
+      <button id="add-white" class="add" type="button">+ Bianco</button>
+      <h3>Colori</h3>
+      <div id="colors" class="tiles"></div>
+      <button id="add-color" class="add" type="button">+ Colore</button>
+    </section>
+
+    <section data-sec="energia" aria-label="Energia" hidden>
+      <h2>Energia</h2>
+      <div class="pair">
+        <label class="stack">Totale potenza <select id="energy-totalPower"></select></label>
+        <label class="stack">Totale energia <select id="energy-totalEnergy"></select></label>
+        <label class="stack">Garage potenza <select id="energy-garagePower"></select></label>
+        <label class="stack">Garage energia <select id="energy-garageEnergy"></select></label>
+      </div>
+      <div id="subMeters"></div>
+      <p class="help">Sensori di potenza mostrati in "Chi consuma in casa" (al massimo 20; Totale e Garage esclusi).</p>
+      <label class="line">Limite contratto (kW) <input id="energy-limitKw" type="number" min="0.5" max="30" step="0.1" inputmode="decimal"></label>
+      <label class="line">Giorni per la media <input id="energy-avgWeekdays" type="number" min="1" max="20" step="1" inputmode="numeric"></label>
+    </section>
+
+    <section data-sec="casa" aria-label="Casa" hidden>
+      <h2>Fuori e meteo</h2>
+      <div class="pair">
+        <label class="stack">Sensore temperatura <select id="outside-temperature"></select></label>
+        <label class="stack">Sensore umidità <select id="outside-humidity"></select></label>
+        <label class="stack">Città <input id="outside-label" type="text" maxlength="40" autocomplete="off" placeholder="Roma"></label>
+        <label class="stack">Entità meteo <select id="weather"></select></label>
+      </div>
+      <p id="outside-label-msg" class="field-msg" hidden>Scrivi il nome della città: compare nel chip "Fuori · città" del Clima.</p>
+      <h2>Presenza</h2>
+      <div class="pair">
+        <label class="stack">Script uscita <select id="leaveScript"></select></label>
+        <label class="stack">Script rientro <select id="arriveScript"></select></label>
+        <label class="stack">Gruppo residenti <select id="residentiGroup"></select></label>
+        <div class="stack"><span>Residenti</span><ul id="residenti" class="residenti"></ul></div>
+      </div>
+      <div id="automations"></div>
+      <a id="ha-link" href="#" target="_blank" rel="noopener" hidden>Modifica in Home Assistant</a>
+    </section>
+
+    <section data-sec="pannello" aria-label="Pannello" hidden>
+      <h2>Pannello</h2>
+      <label class="line">Tempo per annullare (s) <input id="ui-undoSeconds" type="number" min="3" max="30" step="1" inputmode="numeric"></label>
+      <label class="line">Ritorno a Casa dopo (s) <input id="ui-homeAfterSeconds" type="number" min="15" max="300" step="1" inputmode="numeric"></label>
+      <label class="line">Mostra pioggia <input id="ui-showRain" type="checkbox" role="switch"></label>
+      <h2>Tablet</h2>
+      <label class="stack">IP del tablet <input id="tabletIp" type="text" inputmode="decimal" placeholder="192.168.1.50" autocomplete="off"></label>
+      <p class="help">Questa pagina impostazioni è bloccata per l'IP indicato (così non si apre dal tablet). Lascia vuoto per non bloccare nessuno.</p>
+    </section>
+  </form>
+</main>
+<footer id="footer">Versione …</footer>
+</body>
+</html>

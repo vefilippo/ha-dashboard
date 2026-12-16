@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#3B1F3A">
+<title>Opossum Tana</title>
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="panel.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<svg id="idle-ring" class="idle-ring" aria-hidden="true" focusable="false">
+  <path id="idle-track" class="idle-track"/>
+  <path id="idle-fill" class="idle-fill" pathLength="1000"/>
+</svg>
+
+<div id="banner" class="banner" role="status" hidden>Non sento Home Assistant. Riprovo da solo.</div>
+
+<header class="top">
+  <img class="lockup" src="img/lockup-opossum-tana-small-on-dark.svg" alt="opossum.tana">
+  <div class="top-right">
+    <span id="wx" class="wx" hidden><span id="wx-icon" class="wx-icon"></span><span id="wx-text" class="num"></span></span>
+    <div class="clk">
+      <span id="clock" class="disp clock num">--:--</span>
+      <span id="date" class="date num"></span>
+    </div>
+  </div>
+</header>
+
+<main id="vp" class="vp"><div id="pages" class="pages"></div></main>
+
+<nav class="pager"><div id="pager" class="pager-pill" role="tablist" aria-label="Pagine"></div></nav>
+
+<div id="undo" class="undo" role="status" hidden>
+  <span id="undo-text" class="undo-text num"></span>
+  <button id="undo-cancel" class="undo-cancel" type="button">Annulla</button>
+  <div class="undo-line" aria-hidden="true"><i id="undo-fill"></i></div>
+</div>
+
+<div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,71 @@
+# Entrance panel watchdog: keeps the Fully Kiosk tablet on the panel page and warns when it vanishes.
+alias: Pannello ingresso — watchdog
+description: Ricarica la pagina del pannello se Fully mostra altro; avvisa se il tablet non risponde.
+mode: queued
+max: 3
+triggers:
+  - trigger: template
+    id: wrong_page
+    value_template: >-
+      {{ states('sensor.creapad_1003_eea_current_page') not in ['unavailable', 'unknown']
+         and not states('sensor.creapad_1003_eea_current_page').startswith('http://192.168.1.10:8125') }}
+    for:
+      minutes: 2
+  - trigger: state
+    id: unreachable
+    entity_id:
+      - device_tracker.awow_creapad_1003_eea
+      - sensor.creapad_1003_eea_current_page
+      - sensor.creapad_1003_eea_battery
+    to: unavailable
+    for:
+      minutes: 15
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: wrong_page
+        sequence:
+          - action: button.press
+            target:
+              entity_id: button.creapad_1003_eea_load_start_url
+          - delay:
+              minutes: 2
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ states('sensor.creapad_1003_eea_current_page') not in ['unavailable', 'unknown']
+                     and not states('sensor.creapad_1003_eea_current_page').startswith('http://192.168.1.10:8125') }}
+            then:
+              - action: button.press
+                target:
+                  entity_id: button.creapad_1003_eea_restart_browser
+              - delay:
+                  minutes: 2
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ states('sensor.creapad_1003_eea_current_page') not in ['unavailable', 'unknown']
+                         and not states('sensor.creapad_1003_eea_current_page').startswith('http://192.168.1.10:8125') }}
+                then:
+                  - action: button.press
+                    target:
+                      entity_id: button.creapad_1003_eea_restart_device
+                  - delay:
+                      minutes: 5
+                  - if:
+                    - condition: template
+                      value_template: >-
+                        {{ states('sensor.creapad_1003_eea_current_page') not in ['unavailable', 'unknown']
+                           and not states('sensor.creapad_1003_eea_current_page').startswith('http://192.168.1.10:8125') }}
+                    then:
+                      - action: notify.mobile_app_phone
+                        data:
+                          message: "Pannello ingresso: riavvio non riuscito"
+      - conditions:
+          - condition: trigger
+            id: unreachable
+        sequence:
+          - action: notify.mobile_app_phone
+            data:
+              message: Pannello ingresso non raggiungibile
