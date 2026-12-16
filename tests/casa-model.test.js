@@ -24,6 +24,9 @@ import {
   findCover,
   presenceIntent,
 } from '../solution/public/casa-model.js';
+import { useLanguage } from './helpers/lang.js';
+
+useLanguage('it'); // these tests pin the Italian texts (tests/panel-english.test.js covers English)
 
 const cover = (state, position = null, entityId = 'cover.sala') => ({ entityId, state, position });
 const room = (over = {}) => ({

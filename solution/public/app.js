@@ -18,7 +18,7 @@ import { createSheet } from './sheet.js';
 import { createEnergiaPage } from './energia.js';
 import { createClimaPage } from './clima.js';
 import { versionCheck, languageCheck, clockOffset, undoLeftMs, noteTimeouts, errorToast } from './shell-model.js';
-import { loadLanguage, applyTexts } from './i18n.js';
+import { loadLanguage, applyTexts, t } from './i18n.js';
 
 const STALE_MS = 15000; // no WS message for this long = offline (server heartbeat every 5 s)
 const RECONNECT_MIN_MS = 1000;
@@ -30,7 +30,6 @@ const SWIPE_RATIO = 1.5;
 const CLICK_SUPPRESS_MS = 300; // the click right after the swipe's pointerup (every primary pointerdown clears it)
 const DEFAULT_HOME_AFTER_S = 60;
 const DEFAULT_UNDO_S = 10;
-const NO_RESPONSE = 'Non ha risposto. Riprova.';
 const LANGUAGE_WAIT_MS = 8000;
 
 const $ = (id) => document.getElementById(id);
@@ -50,11 +49,8 @@ export const store = {
   lastError: null, // { message, intentType, key, at } of the last server error
 };
 
-const PAGES = [
-  createCasaPage({ goPage: (id) => goPage(PAGES.findIndex((p) => p.id === id)), toast }),
-  createEnergiaPage(),
-  createClimaPage(),
-];
+// Created in buildPages(), once the language is loaded (titles and markup carry its texts).
+const PAGES = [];
 
 // "Regola" sheet (modal over Casa); casa.js opens it through window.tanaOpenRegola(roomName).
 const sheet = createSheet({ send: (intent) => send(intent), toast: (text, timedOutIntents) => toast(text, timedOutIntents) });
@@ -162,9 +158,9 @@ function onMessage(msg) {
       store.lastError = { message: msg.message, intentType: msg.intentType || null, key: msg.key || null, at: now };
       if (msg.message !== 'no_response') console.warn(`intent rejected: ${msg.message}`);
       {
-        const t = errorToast(timeoutToasts, msg, now); // the page may have toasted this failure already
-        timeoutToasts = t.recent;
-        if (t.toast) toast(NO_RESPONSE);
+        const et = errorToast(timeoutToasts, msg, now); // the page may have toasted this failure already
+        timeoutToasts = et.recent;
+        if (et.toast) toast(t('common.noResponse'));
       }
       break;
     default:
@@ -177,7 +173,7 @@ function onMessage(msg) {
 // Sends an intent; false when the socket is not open (the page should treat it as no response).
 export function send(intent) {
   if (!ws || !wsOpen) {
-    toast(NO_RESPONSE);
+    toast(t('common.noResponse'));
     return false;
   }
   ws.send(JSON.stringify({ type: 'intent', intent }));
@@ -208,6 +204,7 @@ function startLanguage(code) {
     loadedLanguage = code;
     document.documentElement.lang = code;
     applyTexts(document);
+    bootUi();
     update();
   });
 }
@@ -273,6 +270,11 @@ function renderWeather() {
   if (icon.dataset.cond !== cond) {
     icon.dataset.cond = cond;
     icon.innerHTML = weatherIcon(w.condition, 30);
+    // The condition in words for screen readers; an unknown HA condition reads as HA's own name.
+    const key = `weather.cond.${cond}`;
+    const said = t(key);
+    icon.setAttribute('role', 'img');
+    icon.setAttribute('aria-label', said === key ? cond : said);
   }
   $('wx-text').textContent = text;
 }
@@ -289,6 +291,11 @@ function tickClock() {
 // ---------- pages, pager, swipe ----------
 
 function buildPages() {
+  PAGES.push(
+    createCasaPage({ goPage: (id) => goPage(PAGES.findIndex((p) => p.id === id)), toast }),
+    createEnergiaPage(),
+    createClimaPage(),
+  );
   const pages = $('pages');
   const pager = $('pager');
   document.documentElement.style.setProperty('--pages', String(PAGES.length));
@@ -487,10 +494,17 @@ export function toast(text, timedOutIntents) {
 
 // ---------- boot ----------
 
-function boot() {
+// The parts that show text: built once the language is loaded (see startLanguage).
+function bootUi() {
   buildPages();
   ringPath();
   window.addEventListener('resize', ringPath);
+  tickClock();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tickClock(); });
+  goPage(0);
+}
+
+function boot() {
   document.addEventListener('pointerdown', () => armIdle(), true);
   document.addEventListener('pointerdown', onSwipeDown, true);
   document.addEventListener('pointermove', onSwipeMove, true);
@@ -502,10 +516,7 @@ function boot() {
     if (item) sendUndoCancel(item.key);
   });
   watchCursor();
-  tickClock();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) tickClock(); });
   store.lastMessageAt = Date.now();
-  goPage(0);
   connect();
   setInterval(() => update(false), 1000); // staleness check
   // No view yet after a while (backend unreachable over WS): show the offline state in English rather

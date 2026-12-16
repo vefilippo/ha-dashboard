@@ -12,6 +12,9 @@ import {
   listModel,
   statsStale,
 } from '../solution/public/energia-model.js';
+import { useLanguage } from './helpers/lang.js';
+
+useLanguage('it'); // these tests pin the Italian texts (tests/panel-english.test.js covers English)
 
 const M = '−'; // real minus sign
 
@@ -30,7 +33,7 @@ const stats = (over = {}) => ({
   hourly: hourlyUpTo(10, [0.2, 0.2, 0.2, 0.2, 0.2, 0.3, 0.4, 0.9, 0.5, 0.5]),
   avgHourly: Array(24).fill(0.3),
   usualDelta: 0.9,
-  weekday: 'lunedì',
+  weekday: 1,
   days: 8,
   garageTodayKwh: 0.1,
   garageMonthKwh: 2.4,
@@ -258,7 +261,7 @@ test('chartModel: step line and legend from the same-weekday average; hidden wit
   const c = chartModel(stats(), NOW);
   assert.equal(c.avg.length, 24);
   assert.equal(c.legendAvg, 'media ultimi 8 lunedì');
-  assert.equal(chartModel(stats({ days: 1, weekday: 'domenica' }), NOW).legendAvg, 'media ultima domenica');
+  assert.equal(chartModel(stats({ days: 1, weekday: 0 }), NOW).legendAvg, 'media ultima domenica');
   assert.equal(c.showHi, true);
   for (const days of [0, null, undefined]) {
     const z = chartModel(stats({ days, avgHourly: Array(24).fill(0) }), NOW);
@@ -270,7 +273,7 @@ test('chartModel: step line and legend from the same-weekday average; hidden wit
 });
 
 test('chartModel: no statistics -> empty chart (all stubs, no current hour, no line)', () => {
-  const unconfigured = { todayKwh: null, monthKwh: null, hourly: Array(24).fill(null), avgHourly: Array(24).fill(0), usualDelta: null, weekday: 'martedì', days: 0 };
+  const unconfigured = { todayKwh: null, monthKwh: null, hourly: Array(24).fill(null), avgHourly: Array(24).fill(0), usualDelta: null, weekday: 2, days: 0 };
   for (const s of [null, undefined, {}, stats({ hourly: null }), unconfigured]) {
     const c = chartModel(s, NOW);
     assert.equal(c.bars.length, 24);
@@ -336,15 +339,16 @@ test('layoutChart: degenerate sizes never throw', () => {
   assert.ok(l.bars.every((b) => b.w >= 0 && b.h >= 0));
 });
 
-test('avgLegend: Italian agreement for N >= 2 and N = 1', () => {
-  for (const d of ['lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì']) {
-    assert.equal(avgLegend(8, d), `media ultimi 8 ${d}`);
-    assert.equal(avgLegend(1, d), `media ultimo ${d}`);
+test('avgLegend: Italian agreement for N >= 2 and N = 1 (weekday 0 = Sunday)', () => {
+  for (const [i, d] of [[1, 'lunedì'], [2, 'martedì'], [3, 'mercoledì'], [4, 'giovedì'], [5, 'venerdì']]) {
+    assert.equal(avgLegend(8, i), `media ultimi 8 ${d}`);
+    assert.equal(avgLegend(1, i), `media ultimo ${d}`);
   }
-  assert.equal(avgLegend(2, 'sabato'), 'media ultimi 2 sabati');
-  assert.equal(avgLegend(20, 'domenica'), 'media ultime 20 domeniche');
-  assert.equal(avgLegend(1, 'sabato'), 'media ultimo sabato');
-  assert.equal(avgLegend(1, 'domenica'), 'media ultima domenica');
+  assert.equal(avgLegend(2, 6), 'media ultimi 2 sabati');
+  assert.equal(avgLegend(20, 0), 'media ultime 20 domeniche');
+  assert.equal(avgLegend(1, 6), 'media ultimo sabato');
+  assert.equal(avgLegend(1, 0), 'media ultima domenica');
+  assert.equal(avgLegend(8, 'x'), '', 'no weekday: no legend text');
 });
 
 // ---------- "Chi consuma in casa" ----------

@@ -9,12 +9,12 @@
 // Must run on the Android 11 system WebView (Chromium ~90).
 
 import { bulb } from './icons.js';
+import { t } from './i18n.js';
 import {
   ALL_KEY, briKey, togKey, colKey, pctFromX, newThrottle, throttleInput, throttleWake, throttleRelease, throttleForget, endsDrag,
   sheetModel, sceneChips, sceneKey, reconcileSheet, dropOnError, nextSheetDeadline, allOnPct, autoClose, addSheetPending, colourBase, labelOnFill, labelInsetOnFill,
 } from './sheet-model.js';
 
-const NO_RESPONSE = 'Non ha risposto. Riprova.';
 const BUMP_EVERY_MS = 300; // re-arm the auto-close at most this often while dragging
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -30,8 +30,8 @@ function rowHtml(row) {
   const name = esc(row.name);
   const ctl = row.dimmable
     ? `<div class="trk" data-trk role="slider" aria-label="${name}" aria-valuemin="0" aria-valuemax="100"><i></i><span class="trk-v num"></span></div>`
-    : '<span class="srow-nd">solo acceso/spento</span>';
-  const sw = row.colorMode ? `<button class="swatch" type="button" data-col aria-label="Colore ${name}"></button>` : '';
+    : `<span class="srow-nd">${esc(t('sheet.onOffOnly'))}</span>`;
+  const sw = row.colorMode ? `<button class="swatch" type="button" data-col aria-label="${esc(t('sheet.colourOf', { name: row.name }))}"></button>` : '';
   return `<div class="srow" data-key="${esc(row.key)}"><span class="srow-name">${name}</span>${ctl}${sw}` +
     '<button class="lb" type="button" data-lb></button></div>' +
     (row.colorMode ? `<div class="psets" data-psets="${esc(row.key)}" hidden></div>` : '');
@@ -62,8 +62,8 @@ export function createSheet({ send, toast }) {
     layer.innerHTML = '<div class="sheet-scrim"></div>' +
       '<div class="sheet" role="dialog" aria-modal="true"><div class="sheet-bar" aria-hidden="true"><i></i></div>' +
       '<div class="sheet-body"><div class="sheet-head"><h2 class="disp sheet-title"></h2>' +
-      '<button class="sheet-close" type="button">Chiudi</button></div>' +
-      '<div class="scn" hidden><span class="scn-l">Scene</span><div class="scn-row"></div></div>' +
+      `<button class="sheet-close" type="button">${esc(t('sheet.close'))}</button></div>` +
+      `<div class="scn" hidden><span class="scn-l">${esc(t('sheet.scenes'))}</span><div class="scn-row"></div></div>` +
       '<div class="sheet-rows"></div></div></div>';
     document.body.appendChild(layer);
     const q = (s) => layer.querySelector(s);
@@ -386,7 +386,7 @@ export function createSheet({ send, toast }) {
       if (!r.pending[k] && tk !== null && !(drag && drag.key === tk)) forget(tk); // not mid-drag: no duplicates
     }
     pending = r.pending;
-    if (r.timedOut) toast(NO_RESPONSE, r.timedOutIntents);
+    if (r.timedOut) toast(t('common.noResponse'), r.timedOutIntents);
     schedule();
     if (typeof room.brightness === 'number' && room.brightness > 0) lastRoomBri = room.brightness;
     model = sheetModel(room, store.view.presets, pending);
@@ -408,7 +408,7 @@ export function createSheet({ send, toast }) {
       const b = els.scnRow.children[i];
       setAttr(b, 'aria-pressed', String(c.lit));
       b.classList.toggle('pend', c.pending);
-      setAttr(b, 'aria-label', c.default ? `${c.name}, predefinita` : c.name);
+      setAttr(b, 'aria-label', c.default ? t('sheet.sceneDefault', { name: c.name }) : c.name);
     });
   }
 
@@ -471,7 +471,7 @@ export function createSheet({ send, toast }) {
     }
     c.lb.classList.toggle('on', on);
     c.lb.classList.toggle('pend', row.pending);
-    setAttr(c.lb, 'aria-label', `${row.name}: ${on ? 'spegni' : 'accendi'}`);
+    setAttr(c.lb, 'aria-label', t(on ? 'sheet.turnOff' : 'sheet.turnOn', { name: row.name }));
     setAttr(c.lb, 'aria-pressed', on ? 'true' : 'false');
     const bkey = on ? '1' : '0';
     if (c.lb.dataset.k !== bkey) {

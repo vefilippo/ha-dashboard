@@ -6,6 +6,7 @@
 // Must run on the Android 11 system WebView (Chromium ~90).
 
 import { fmtTemp, fmtHum, fmtDec, fmtClock } from './format.js';
+import { t } from './i18n.js';
 
 const DASH = '—';
 const HOUR = 3600000;
@@ -71,7 +72,7 @@ export function chipsModel(view, climate, hidden) {
     });
   const o = view.outside;
   const outside = o
-    ? { label: o.label ? `Fuori · ${o.label}` : 'Fuori', temp: fmtTemp(o.temp), hum: fmtHum(o.humidity) }
+    ? { label: o.label ? t('clima.outsideLabel', { label: o.label }) : t('clima.outside'), temp: fmtTemp(o.temp), hum: fmtHum(o.humidity) }
     : null;
   return { rooms, outside };
 }
@@ -294,6 +295,6 @@ export function layoutChart({ series, mode, x0, x1, resMs }, W, H) {
     if (xx - LABEL_HALF_W < 0 || xx + LABEL_HALF_W > adessoLeft - 8) continue;
     out.xLabels.push({ x: xx, y: H - 6, text: k.label, anchor: 'middle' });
   }
-  out.xLabels.push({ x: plot.r, y: H - 6, text: 'adesso', anchor: 'end' });
+  out.xLabels.push({ x: plot.r, y: H - 6, text: t('chart.now'), anchor: 'end', now: true });
   return out;
 }

@@ -2,12 +2,7 @@
 // Local time is the process TZ: the Dockerfile sets TZ=Europe/Rome (Node's ICU
 // needs no tzdata); the poller warns at creation when the process runs in UTC.
 
-const WEEKDAYS = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
 const COLORS = ['#F3B489', '#E8A0C0', '#FBF4E9', '#B48CF0', '#7FA8FF'];
-
-export function weekdayName(date) {
-  return WEEKDAYS[date.getDay()];
-}
 
 export function localDayStart(date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -136,7 +131,7 @@ export function createStatsPoller({ ha, getConfig, onEnergy, onClimate, everyMs 
     }
     // hour/dayOfMonth: local time of this snapshot, so panels never mix it with their own (later) clock.
     // at: epoch ms of the snapshot; the panel shows "—" for today's figures once its local date moved on.
-    onEnergy({ todayKwh, monthKwh, hourly, avgHourly, usualDelta: delta, weekday: weekdayName(t), days, garageTodayKwh, garageMonthKwh, hour: t.getHours(), dayOfMonth: t.getDate(), at: t.getTime() });
+    onEnergy({ todayKwh, monthKwh, hourly, avgHourly, usualDelta: delta, weekday: t.getDay(), /* 0 = Sunday: the panel words it in its language */ days, garageTodayKwh, garageMonthKwh, hour: t.getHours(), dayOfMonth: t.getDate(), at: t.getTime() });
   }
 
   async function climate(cfg) {
