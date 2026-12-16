@@ -68,12 +68,16 @@ export function presenceCopy(view) {
     };
   } else if (p === 'arrive') {
     out = { line: t('presence.welcome'), sub: countsLine(view), button: { label: t('presence.arriveButton'), kind: 'arrive' } };
+  } else if (p === 'unset') {
+    out = { line: t('presence.unset'), sub: countsLine(view), button: null };
   } else if (p === 'others') {
     const n = isNum(view.homeCount) && view.homeCount >= 2 ? num(view.homeCount, 0) : null;
     out = { line: n ? t('presence.othersCount', { count: n }) : t('presence.others'), sub: t('presence.othersSub'), button: null };
   } else {
     return { line: t('presence.unknown'), sub: t('presence.unknownSub'), button: null };
   }
+  // A button whose script is not configured is not shown (older views carry no scripts: keep it).
+  if (out.button && view.scripts && !view.scripts[out.button.kind]) out.button = null;
   if (view.automationsOn === false) {
     // The guests box under the button says "Automazioni di presenza in pausa".
     out.line = t('presence.guests');

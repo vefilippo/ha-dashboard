@@ -220,3 +220,10 @@ export function bulkOffLabel(view) {
   const n = view && isNum(view.roomsOnCount) && view.roomsOnCount > 0 ? Math.round(view.roomsOnCount) : 0;
   return n ? t('casa.allOffCount', { count: n }) : t('casa.allOff');
 }
+
+// An install without rooms: Casa shows this instead of the grid (the "waiting" opossum and where to
+// add rooms: Settings opens from a PC or phone, never from the tablet). null when there are rooms.
+export function casaEmptyModel(view, panelUrl) {
+  if (!view || !Array.isArray(view.rooms) || view.rooms.length > 0) return null;
+  return { title: t('casa.emptyTitle'), line: t('casa.emptyLine', { url: `${String(panelUrl).replace(/\/$/, '')}/settings` }), art: 'waiting' };
+}

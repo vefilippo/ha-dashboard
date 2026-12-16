@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { resolveIntent, IntentError, undoPlan, scenesTouched } from '../solution/src/intents.js';
 import { buildView } from '../solution/src/view-model.js';
 import { sampleConfig } from '../tools/sample-config.js';
+import { defaultConfig } from '../solution/src/default-config.js';
 
 const st = (id, state, attributes = {}) => ({ entity_id: id, state, attributes });
 
@@ -410,4 +411,14 @@ test('offScript: the off run clears the lit scene (the room is turning off)', ()
   assert.deepEqual(t({ type: 'toggle_room', room: 'Sala' }), ['Sala']);
   assert.deepEqual(t({ type: 'all_lights_off' }), cfg.rooms.map((r) => r.name));
   assert.deepEqual(t({ type: 'run_scene', room: 'Sala', entity: 'script.sala_soft' }), []);
+});
+
+test('empty install: bulk intents and the presence button do nothing', () => {
+  const cfg = defaultConfig();
+  const v = buildView(cfg, {}, null);
+  assert.deepEqual(resolveIntent(cfg, v, { type: 'all_lights_off' }), []);
+  assert.deepEqual(resolveIntent(cfg, v, { type: 'all_covers', action: 'close' }), []);
+  assert.deepEqual(resolveIntent(cfg, v, { type: 'presence_button' }), []);
+  assert.deepEqual(resolveIntent(cfg, v, { type: 'presence_automations', on: false }), []);
+  assert.equal(undoPlan({ type: 'all_lights_off' }, [], v), null);
 });

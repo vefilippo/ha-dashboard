@@ -5,6 +5,7 @@ import {
   GAUGE_MAX_PCT,
   niceCeil,
   avgLegend,
+  energiaEmpty,
   meterModel,
   figuresModel,
   chartModel,
@@ -392,4 +393,10 @@ test('energia scripts avoid APIs newer than Chromium 90', () => {
       assert.doesNotMatch(src, re, `${f} uses ${re}`);
     }
   }
+});
+
+test('empty install: energiaEmpty only when no energy sensor is configured', () => {
+  assert.equal(energiaEmpty({ setup: { energy: false, climate: true } }), true);
+  assert.equal(energiaEmpty({ setup: { energy: true, climate: false } }), false);
+  assert.equal(energiaEmpty(null), false, 'no view yet: not "empty"');
 });

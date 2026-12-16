@@ -329,5 +329,12 @@
   "settings.httpError": "Error {status}",
   "settings.unreachable": "Server unreachable: {reason}",
   "settings.version": "Version {version}",
-  "settings.loadFailed": "Couldn't load the settings: {reason}"
+  "settings.loadFailed": "Couldn't load the settings: {reason}",
+  "presence.unset": "Hello.",
+  "casa.emptyTitle": "No rooms yet.",
+  "casa.emptyLine": "Add them in Settings, from a computer or a phone: {url}",
+  "energia.emptyTitle": "Energy isn't set up yet.",
+  "energia.emptyLine": "Pick your power and energy sensors in Settings → Energy: this page then shows the meter, today and what's using power.",
+  "clima.emptyTitle": "No climate sensors yet.",
+  "clima.emptyLine": "Pick the rooms' temperature and humidity sensors in Settings → Rooms: this page then shows the last 24 hours."
 }

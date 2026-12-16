@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildView, kelvinToHex } from '../solution/src/view-model.js';
 import { sampleConfig } from '../tools/sample-config.js';
+import { defaultConfig } from '../solution/src/default-config.js';
 
 const st = (id, state, attributes = {}) => ({ entity_id: id, state, attributes });
 
@@ -596,4 +597,20 @@ test('languages: the view carries the configured language', () => {
   assert.equal(buildView(cfg, {}, null).language, 'it');
   cfg.language = 'en';
   assert.equal(buildView(cfg, {}, null).language, 'en');
+});
+
+test('empty install: the view builds, nothing is set up, presence is unset', () => {
+  const v = buildView(defaultConfig(), {}, null);
+  assert.deepEqual(v.rooms, []);
+  assert.equal(v.weather, null);
+  assert.equal(v.presence, 'unset');
+  assert.deepEqual(v.residents, []);
+  assert.deepEqual(v.setup, { energy: false, climate: false });
+  assert.deepEqual(v.scripts, { leave: false, arrive: false });
+  const s = sampleConfig();
+  s.energy.totalPower = 'sensor.p';
+  s.rooms[0].temperature = 'sensor.t';
+  const w = buildView(s, {}, null);
+  assert.deepEqual(w.setup, { energy: true, climate: true });
+  assert.deepEqual(w.scripts, { leave: true, arrive: true });
 });
