@@ -1,5 +1,10 @@
 // Pure helpers for the settings page (no DOM). All functions return new values.
 // The form state mirrors Config v2; buildPayload(configToState(cfg)) deep-equals cfg (PUT is full-replace).
+// Texts come from the active language (i18n.js); checks return { code, params } (see errorText).
+
+import { t, renderErrors } from './i18n.js';
+
+const E = (code, params = {}) => ({ code, params });
 
 export const MAX_ROOMS = 8;            // ruling R15: Casa grid is 2 x 4
 export const MAX_COVERS_PER_ROOM = 1;  // ruling R15: one shutter chip per card
@@ -8,16 +13,15 @@ export const MAX_SUBMETERS = 20;
 export const MAX_HOLD_SECONDS = 60; // per-light wait before a new state is shown
 export const MAX_SCENES_PER_ROOM = 6;
 export const MAX_SCENE_NAME = 14;
-export const NONE_TEXT = '— nessuno —';
 
 // Warning for a saved config.json the server could not use (ruling R23); null when there is none.
 export function configErrorText(ce) {
   if (!ce) return null;
-  return `La configurazione salvata non è valida: ${ce.message}. Copia di sicurezza: ${ce.backup ?? 'non riuscita'}. Salvando, la sostituisci.`;
+  return t('settings.configInvalid', { errors: renderErrors(ce.errors ?? []), backup: ce.backup ?? t('settings.backupFailed') });
 }
 
 const PRESET_FIELD = { whites: 'kelvin', colors: 'rgb' };
-const NEW_PRESET = { whites: { name: 'Nuovo bianco', kelvin: 3500 }, colors: { name: 'Nuovo colore', rgb: '#FFFFFF' } };
+const NEW_PRESET = { whites: () => ({ name: t('settings.newWhite'), kelvin: 3500 }), colors: () => ({ name: t('settings.newColour'), rgb: '#FFFFFF' }) };
 
 const orNull = (v) => (v === '' || v == null ? null : v);
 const trim = (v) => String(v ?? '').trim();
@@ -47,8 +51,8 @@ export const moveScene = (room, index, delta) => ({ ...room, scenes: moveRoom(ro
 // Picker options: blank, then scripts and scenes by name; a configured id HA no longer has is flagged.
 export function sceneOptions(scripts, scenes, value) {
   const items = [...scripts, ...scenes].sort((a, b) => a.name.localeCompare(b.name));
-  const out = [{ value: '', text: '— scegli —' }, ...items.map((it) => ({ value: it.entity_id, text: `${it.name} — ${it.entity_id}` }))];
-  if (value && !items.some((it) => it.entity_id === value)) out.push({ value, text: `${value} (non trovato)` });
+  const out = [{ value: '', text: t('settings.choose') }, ...items.map((it) => ({ value: it.entity_id, text: `${it.name} — ${it.entity_id}` }))];
+  if (value && !items.some((it) => it.entity_id === value)) out.push({ value, text: t('settings.notFound', { id: value }) });
   return out;
 }
 
@@ -84,7 +88,7 @@ const allIds = (p, skipGroup, skipIndex) =>
 
 export function addPreset(p, group) {
   if (!canAddPreset(p)) return { whites: [...p.whites], colors: [...p.colors] };
-  const d = NEW_PRESET[group];
+  const d = NEW_PRESET[group]();
   const item = { id: slugId(d.name, allIds(p)), ...d, orig: null };
   return { ...p, [group]: [...p[group], item] };
 }
@@ -117,8 +121,8 @@ export const subMeterCandidates = (items, energy) =>
 
 // Options for a sensor <select>: "— nessuno —" (null), the HA sensors, and a configured id HA no longer has.
 export function sensorOptions(items, selected) {
-  const out = [{ value: '', text: NONE_TEXT }, ...items.map((i) => ({ value: i.entity_id, text: `${i.name} — ${i.entity_id}` }))];
-  if (selected && !items.some((i) => i.entity_id === selected)) out.push({ value: selected, text: `${selected} (non trovato)` });
+  const out = [{ value: '', text: t('settings.none') }, ...items.map((i) => ({ value: i.entity_id, text: `${i.name} — ${i.entity_id}` }))];
+  if (selected && !items.some((i) => i.entity_id === selected)) out.push({ value: selected, text: t('settings.notFound', { id: selected }) });
   return out;
 }
 
@@ -185,59 +189,71 @@ export function buildPayload(state) {
   };
 }
 
-// ---------- client-side checks (mirror validateConfig, Italian) ----------
+// ---------- client-side checks (mirror validateConfig) ----------
+
+// A check's text in the active language. Room and preset errors carry the room/preset name and number;
+// the label ("Stanza \"Sala\"", or "Stanza 2" without a name) is worded here.
+export function errorText(e) {
+  const p = { ...(e?.params ?? {}) };
+  if (p.room !== undefined) p.label = p.name ? t('settings.label.room', { name: p.name }) : t('settings.label.roomN', { n: p.room + 1 });
+  else if (p.group !== undefined) {
+    const kind = p.group === 'whites' ? 'white' : 'colour';
+    p.label = p.name ? t(`settings.label.${kind}`, { name: p.name }) : t(`settings.label.${kind}N`, { n: p.index + 1 });
+  }
+  return t(`errors.${e?.code}`, p);
+}
 
 const intIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const oneDecimal = (v) => Math.abs(v * 10 - Math.round(v * 10)) < 1e-9;
 
 export function validateState(s) {
   const err = [];
-  if (s.rooms.length > MAX_ROOMS) err.push(`Al massimo ${MAX_ROOMS} stanze.`);
+  if (s.rooms.length > MAX_ROOMS) err.push(E('client.roomsTooMany', { max: MAX_ROOMS }));
   const seen = new Set();
   s.rooms.forEach((r, i) => {
     const n = trim(r.name);
-    const label = n ? `Stanza "${n}"` : `Stanza ${i + 1}`;
-    if (!n) err.push(`${label}: scrivi un nome.`);
-    else if (seen.has(n.toLowerCase())) err.push(`${label}: nome ripetuto, ogni stanza ha un nome diverso.`);
+    const at = { room: i, name: n };
+    if (!n) err.push(E('client.roomName', at));
+    else if (seen.has(n.toLowerCase())) err.push(E('client.roomRepeated', at));
     seen.add(n.toLowerCase());
-    if (r.covers.length > MAX_COVERS_PER_ROOM) err.push(`${label}: al massimo una tapparella per stanza.`);
+    if (r.covers.length > MAX_COVERS_PER_ROOM) err.push(E('client.roomCovers', at));
     const sc = r.scenes ?? [];
-    if (sc.length > MAX_SCENES_PER_ROOM) err.push(`${label}: al massimo ${MAX_SCENES_PER_ROOM} scene per stanza.`);
+    if (sc.length > MAX_SCENES_PER_ROOM) err.push(E('client.scenesTooMany', { ...at, max: MAX_SCENES_PER_ROOM }));
     else {
       const seenSc = new Set();
       sc.forEach((x, k) => {
-        if (!/^(script|scene)\.[a-z0-9_]+$/.test(x.entity || '')) { err.push(`${label}: scena n. ${k + 1}, scegli uno script o una scena.`); return; }
-        if (seenSc.has(x.entity)) err.push(`${label}: scena "${x.entity}" ripetuta.`);
+        if (!/^(script|scene)\.[a-z0-9_]+$/.test(x.entity || '')) { err.push(E('client.sceneEntity', { ...at, k: k + 1 })); return; }
+        if (seenSc.has(x.entity)) err.push(E('client.sceneRepeated', { ...at, value: x.entity }));
         seenSc.add(x.entity);
-        const n = trim(x.name);
-        if (!n || n.length > MAX_SCENE_NAME) err.push(`${label}: scena "${x.entity}", un nome da 1 a ${MAX_SCENE_NAME} caratteri.`);
+        const sn = trim(x.name);
+        if (!sn || sn.length > MAX_SCENE_NAME) err.push(E('client.sceneName', { ...at, value: x.entity, max: MAX_SCENE_NAME }));
       });
     }
   });
   const o = s.outside;
   const label = trim(o.label);
-  if ((orNull(o.temperature) || orNull(o.humidity)) && !label) err.push('Fuori: scrivi il nome della città (serve quando c\'è un sensore esterno).');
-  if (label.length > 40) err.push('Fuori: il nome della città può avere al massimo 40 caratteri.');
+  if ((orNull(o.temperature) || orNull(o.humidity)) && !label) err.push(E('client.cityRequired'));
+  if (label.length > 40) err.push(E('client.cityTooLong', { max: 40 }));
   const e = s.energy;
-  if (e.subMeters.length > MAX_SUBMETERS) err.push(`Sotto-misuratori: al massimo ${MAX_SUBMETERS}.`);
+  if (e.subMeters.length > MAX_SUBMETERS) err.push(E('client.subMetersTooMany', { max: MAX_SUBMETERS }));
   if (!(typeof e.limitKw === 'number' && e.limitKw >= 0.5 && e.limitKw <= 30 && oneDecimal(e.limitKw))) {
-    err.push('Limite contratto (kW): un numero da 0,5 a 30, con al massimo un decimale.');
+    err.push(E('client.limitKw'));
   }
-  if (!intIn(e.avgWeekdays, 1, 20)) err.push('Giorni per la media: un numero intero da 1 a 20.');
-  if (!intIn(s.ui.undoSeconds, 3, 30)) err.push('Tempo per annullare (s): un numero intero da 3 a 30.');
-  if (!intIn(s.ui.homeAfterSeconds, 15, 300)) err.push('Ritorno a Casa dopo (s): un numero intero da 15 a 300.');
+  if (!intIn(e.avgWeekdays, 1, 20)) err.push(E('client.avgWeekdays'));
+  if (!intIn(s.ui.undoSeconds, 3, 30)) err.push(E('client.undoSeconds'));
+  if (!intIn(s.ui.homeAfterSeconds, 15, 300)) err.push(E('client.homeAfterSeconds'));
   for (const id of holdLights(s)) {
-    if (id in s.lightHold && !intIn(s.lightHold[id], 0, MAX_HOLD_SECONDS)) err.push(`Attesa "${id}": un numero intero da 0 a ${MAX_HOLD_SECONDS}.`);
+    if (id in s.lightHold && !intIn(s.lightHold[id], 0, MAX_HOLD_SECONDS)) err.push(E('client.hold', { value: id, max: MAX_HOLD_SECONDS }));
   }
-  if (presetCount(s.presets) > MAX_PRESETS) err.push(`Colori: al massimo ${MAX_PRESETS} in tutto.`);
-  for (const [group, what] of [['whites', 'Bianco'], ['colors', 'Colore']]) {
+  if (presetCount(s.presets) > MAX_PRESETS) err.push(E('client.presetsTooMany', { max: MAX_PRESETS }));
+  for (const group of ['whites', 'colors']) {
     s.presets[group].forEach((p, i) => {
       const n = trim(p.name);
-      const l = n ? `${what} "${n}"` : `${what} ${i + 1}`;
-      if (!n) err.push(`${l}: scrivi un nome.`);
-      else if (n.length > 24) err.push(`${l}: il nome può avere al massimo 24 caratteri.`);
-      if (group === 'whites' && !intIn(p.kelvin, 1500, 6500)) err.push(`${l}: kelvin, un numero intero da 1500 a 6500.`);
-      if (group === 'colors' && !/^#[0-9a-fA-F]{6}$/.test(String(p.rgb))) err.push(`${l}: colore non valido.`);
+      const l = { group, index: i, name: n };
+      if (!n) err.push(E('client.presetName', l));
+      else if (n.length > 24) err.push(E('client.presetNameLong', { ...l, max: 24 }));
+      if (group === 'whites' && !intIn(p.kelvin, 1500, 6500)) err.push(E('client.presetKelvin', l));
+      if (group === 'colors' && !/^#[0-9a-fA-F]{6}$/.test(String(p.rgb))) err.push(E('client.presetRgb', l));
     });
   }
   return err;
@@ -260,12 +276,11 @@ export function parseRoute(hash, roomCount, wide) {
 
 export const routeHash = ({ section, room }) => (section === 'stanze' && room !== null && room !== undefined ? `#stanze/${room + 1}` : `#${section}`);
 
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export function roomSummary(room) {
-  const parts = [room.lights.length ? plural(room.lights.length, 'luce', 'luci') : 'nessuna luce'];
-  if (room.covers.length) parts.push('tapparella');
+  const parts = [room.lights.length ? t('settings.summary.lights', { count: room.lights.length }) : t('settings.summary.noLights')];
+  if (room.covers.length) parts.push(t('settings.summary.cover'));
   const sc = (room.scenes ?? []).length;
-  if (sc) parts.push(plural(sc, 'scena', 'scene'));
+  if (sc) parts.push(t('settings.summary.scenes', { count: sc }));
   return parts.join(' · ');
 }
 
@@ -285,15 +300,13 @@ export function pickerView(items, chosen, query, limit) {
 
 export const setCover = (room, id) => ({ ...room, covers: id ? [id] : [] });
 
-// Rooms whose own checks fail (their messages start with the room label), or with a bad wait.
+// Rooms whose own checks fail (their errors carry params.room), or with a bad wait.
 export function roomsWithErrors(state) {
   const errs = validateState(state);
   const out = new Set();
   state.rooms.forEach((r, i) => {
-    const n = trim(r.name);
-    const prefix = `${n ? `Stanza "${n}"` : `Stanza ${i + 1}`}:`;
     const badHold = r.lights.some((id) => id in state.lightHold && !intIn(state.lightHold[id], 0, MAX_HOLD_SECONDS));
-    if (badHold || errs.some((e) => e.startsWith(prefix))) out.add(i);
+    if (badHold || errs.some((e) => e.params.room === i)) out.add(i);
   });
   return out;
 }
