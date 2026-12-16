@@ -169,7 +169,7 @@
   "clima.humidity": "Humidity",
   "clima.chipShow": "{name}: show in the chart",
   "clima.chipHide": "{name}: hide from the chart",
-  "panel.haDown": "Can't reach Home Assistant. Retrying on my own.",
+  "panel.haDown": "Can't reach Home Assistant. Retrying automatically.",
   "panel.pages": "Pages",
   "undo.cancel": "Undo",
   "sheet.all": "All",
