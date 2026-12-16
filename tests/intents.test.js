@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveIntent, IntentError, undoPlan, scenesTouched } from '../solution/src/intents.js';
 import { buildView } from '../solution/src/view-model.js';
-import { defaultConfig } from '../solution/src/default-config.js';
+import { sampleConfig } from '../tools/sample-config.js';
 
 const st = (id, state, attributes = {}) => ({ entity_id: id, state, attributes });
 
@@ -23,7 +23,7 @@ function makeView(cfg, { lights = 'off', persons = ['home', 'not_home'], autos =
 const call = (domain, service, ...ids) => ({ domain, service, target: { entity_id: ids } });
 
 test('toggle_room off room turns on, on room turns off', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   assert.deepEqual(resolveIntent(cfg, makeView(cfg), { type: 'toggle_room', room: 'Sala' }), [
     call('light', 'turn_on', 'light.switch_1_lightbulb', 'light.luci_sala'),
   ]);
@@ -34,7 +34,7 @@ test('toggle_room off room turns on, on room turns off', () => {
 });
 
 test('toggle_room with mixed light/switch emits one call per domain', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   cfg.rooms[1].lights = ['switch.a', 'light.b', 'light.c', 'switch.d'];
   const calls = resolveIntent(cfg, makeView(cfg), { type: 'toggle_room', room: 'Sala' });
   assert.deepEqual(calls, [
@@ -44,7 +44,7 @@ test('toggle_room with mixed light/switch emits one call per domain', () => {
 });
 
 test('toggle_room unknown room or room without lights throws', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const v = makeView(cfg);
   assert.throws(() => resolveIntent(cfg, v, { type: 'toggle_room', room: 'Nope' }), IntentError);
   cfg.rooms[0].lights = [];
@@ -52,7 +52,7 @@ test('toggle_room unknown room or room without lights throws', () => {
 });
 
 test('all_lights_off turns off every configured light', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   cfg.rooms[0].lights = ['switch.x'];
   const calls = resolveIntent(cfg, makeView(cfg), { type: 'all_lights_off' });
   assert.equal(calls.length, 2);
@@ -63,7 +63,7 @@ test('all_lights_off turns off every configured light', () => {
 });
 
 test('cover open/close on configured cover', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const v = makeView(cfg);
   const id = 'cover.studio_tapparelle_studio';
   assert.deepEqual(resolveIntent(cfg, v, { type: 'cover', entityId: id, action: 'open' }), [
@@ -75,7 +75,7 @@ test('cover open/close on configured cover', () => {
 });
 
 test('cover not in config or bad action throws', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const v = makeView(cfg);
   assert.throws(() => resolveIntent(cfg, v, { type: 'cover', entityId: 'cover.garage', action: 'open' }), IntentError);
   assert.throws(
@@ -87,7 +87,7 @@ test('cover not in config or bad action throws', () => {
 });
 
 test('all_covers is one call with all configured covers', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const calls = resolveIntent(cfg, makeView(cfg), { type: 'all_covers', action: 'close' });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].service, 'close_cover');
@@ -95,7 +95,7 @@ test('all_covers is one call with all configured covers', () => {
 });
 
 test('presence_button by state', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const r = (o) => resolveIntent(cfg, makeView(cfg, o), { type: 'presence_button' });
   assert.deepEqual(r({ persons: ['home', 'not_home'] }), [{ ...call('script', 'turn_on', 'script.esci'), data: { variables: { max_home: 1 } } }]);
   assert.deepEqual(r({ persons: ['not_home', 'not_home'] }), [call('script', 'turn_on', 'script.rientra')]);
@@ -106,7 +106,7 @@ test('presence_button by state', () => {
 });
 
 test('undoPlan: presence_button is deferred under key presence with the presence kind', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const v = makeView(cfg);
   const intent = { type: 'presence_button' };
   const calls = resolveIntent(cfg, v, intent);
@@ -115,7 +115,7 @@ test('undoPlan: presence_button is deferred under key presence with the presence
 });
 
 test('undoPlan: all_lights_off is immediate and reverts the lights that were on (light/switch split, deduped)', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   cfg.rooms[0].lights.push('switch.presa');
   cfg.rooms[2].lights.push('light.switch_2_lightbulb');
   const on = new Set(['light.switch_2_lightbulb', 'switch.presa', 'light.scrivania']);
@@ -134,7 +134,7 @@ test('undoPlan: all_lights_off is immediate and reverts the lights that were on 
 });
 
 test('undoPlan: all_covers is deferred under covers_<action>; other intents are not undoable', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const v = makeView(cfg);
   const intent = { type: 'all_covers', action: 'open' };
   const calls = resolveIntent(cfg, v, intent);
@@ -143,7 +143,7 @@ test('undoPlan: all_covers is deferred under covers_<action>; other intents are 
 });
 
 test('cover stop calls stop_cover', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const id = 'cover.studio_tapparelle_studio';
   assert.deepEqual(resolveIntent(cfg, makeView(cfg), { type: 'cover', entityId: id, action: 'stop' }), [
     call('cover', 'stop_cover', id),
@@ -151,7 +151,7 @@ test('cover stop calls stop_cover', () => {
 });
 
 test('presence_button with automations off still calls the script; unknown/others give none', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const v = makeView(cfg, { autos: 'off' });
   assert.equal(v.automationsOn, false);
   assert.deepEqual(resolveIntent(cfg, v, { type: 'presence_button' }), [
@@ -164,7 +164,7 @@ test('presence_button with automations off still calls the script; unknown/other
 });
 
 test('presence_automations on/off and validation', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const v = makeView(cfg);
   assert.deepEqual(resolveIntent(cfg, v, { type: 'presence_automations', on: true }), [
     call('automation', 'turn_on', ...cfg.presenceAutomations),
@@ -176,7 +176,7 @@ test('presence_automations on/off and validation', () => {
 });
 
 test('presence_automations with no automations configured makes no call', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   cfg.presenceAutomations = [];
   const v = makeView(cfg);
   assert.deepEqual(resolveIntent(cfg, v, { type: 'presence_automations', on: true }), []);
@@ -185,7 +185,7 @@ test('presence_automations with no automations configured makes no call', () => 
 });
 
 test('presence_button kind must match the current presence; missing kind keeps the old behaviour', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const leave = makeView(cfg, { persons: ['home', 'not_home'] });
   const arrive = makeView(cfg, { persons: ['not_home', 'not_home'] });
   const esci = [{ ...call('script', 'turn_on', 'script.esci'), data: { variables: { max_home: 1 } } }];
@@ -202,7 +202,7 @@ test('presence_button kind must match the current presence; missing kind keeps t
 });
 
 test('unknown type and non-object intents throw', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const v = makeView(cfg);
   for (const bad of [null, undefined, 'x', 5, [], {}, { type: 'rm_rf' }, { type: 5 }]) {
     assert.throws(() => resolveIntent(cfg, v, bad), IntentError);
@@ -215,7 +215,7 @@ const RGB = { supported_color_modes: ['xy', 'color_temp'] };
 const CT = { supported_color_modes: ['color_temp'] };
 
 function lightsCfg() {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   cfg.rooms[1].lights = ['light.luci_sala', 'light.lampada', 'switch.presa'];
   const extra = {
     'light.luci_sala': st('light.luci_sala', 'off', { entity_id: ['light.sala_a', 'light.sala_b'] }),
@@ -263,7 +263,7 @@ test('light ids: prototype keys and non-strings rejected', () => {
 });
 
 test('allowlist fallback: unavailable group is itself listed, allowed and toggled', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   cfg.rooms[1].lights = ['light.luci_sala'];
   const view = makeView(cfg, { extra: { 'light.luci_sala': st('light.luci_sala', 'unavailable') } });
   assert.deepEqual(resolveIntent(cfg, view, { type: 'light_toggle', entityId: 'light.luci_sala' }), [
@@ -334,7 +334,7 @@ test('light_color room form: one grouped call, ct skipped for colours, none acce
 });
 
 const withScenes = () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   cfg.rooms[1].scenes = [{ entity: 'script.sala_soft', name: 'Soft' }, { entity: 'scene.sala_film', name: 'Film' }];
   return cfg;
 };
