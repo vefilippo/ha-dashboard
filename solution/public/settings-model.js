@@ -126,6 +126,7 @@ export function sensorOptions(items, selected) {
 
 export function configToState(c) {
   return {
+    language: c.language,
     tabletIp: c.tabletIp ?? '',
     weather: c.weather, leaveScript: c.leaveScript, arriveScript: c.arriveScript, residentiGroup: c.residentiGroup,
     presenceAutomations: [...(c.presenceAutomations ?? [])],
@@ -155,6 +156,7 @@ export function buildPayload(state) {
   const ip = trim(state.tabletIp);
   const e = state.energy;
   return {
+    language: state.language,
     tabletIp: ip === '' ? null : ip,
     weather: state.weather,
     residentiGroup: state.residentiGroup,

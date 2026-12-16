@@ -81,3 +81,17 @@ test('listLanguages: sorted by own name, files without valid _meta skipped', () 
   assert.equal(readCatalog(dir, '../en'), null, 'only plain codes are read');
 });
 
+
+test('every validation error code has a text in every shipped language', () => {
+  const src = ['solution/src/config.js', 'solution/public/settings-model.js']
+    .map((f) => fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')).join('\n');
+  const found = new Set([...src.matchAll(/\bE\('([a-z][\w.]+)'/g), ...src.matchAll(/\bcode: '([a-z][\w.]+)'/g)].map((m) => m[1]));
+  for (const field of ['kelvin', 'rgb']) found.add(`preset.${field}`); // built as `preset.${field}`
+  assert.ok(found.size > 30, `found only ${found.size} codes`);
+  const missing = [];
+  for (const { code } of listLanguages(I18N_DIR)) {
+    const cat = readCatalog(I18N_DIR, code);
+    for (const c of found) if (!(`errors.${c}` in cat)) missing.push(`${code}: errors.${c}`);
+  }
+  assert.deepEqual(missing, []);
+});
