@@ -20,6 +20,9 @@ import {
   lastDataLine,
 } from '../solution/public/format.js';
 import { bulb, drop, weather } from '../solution/public/icons.js';
+import { useLanguage } from './helpers/lang.js';
+
+useLanguage('it'); // these tests pin the Italian texts (tests/panel-english.test.js covers English)
 
 const M = '−'; // real minus sign
 

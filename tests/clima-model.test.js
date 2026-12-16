@@ -21,6 +21,9 @@ import {
   layoutChart,
   tooltipModel,
 } from '../solution/public/clima-model.js';
+import { useLanguage } from './helpers/lang.js';
+
+useLanguage('it'); // these tests pin the Italian texts (tests/panel-english.test.js covers English)
 
 const M = '−'; // real minus sign
 const MIN5 = 300000;

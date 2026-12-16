@@ -59,7 +59,7 @@ export function t(key, params) {
 const activeLocale = () => active?.locale ?? FALLBACK_LOCALE;
 
 export function fmtNumber(value, { decimals = 0 } = {}) {
-  return new Intl.NumberFormat(activeLocale(), { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(value);
+  return new Intl.NumberFormat(activeLocale(), { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: false }).format(value);
 }
 
 // The clock is 24-hour in every language (hourCycle h23).

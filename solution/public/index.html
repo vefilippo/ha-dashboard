@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
@@ -19,7 +19,7 @@
   <path id="idle-fill" class="idle-fill" pathLength="1000"/>
 </svg>
 
-<div id="banner" class="banner" role="status" hidden>Non sento Home Assistant. Riprovo da solo.</div>
+<div id="banner" class="banner" role="status" data-i18n="panel.haDown" hidden></div>
 
 <header class="top">
   <img class="lockup" src="img/lockup-opossum-tana-small-on-dark.svg" alt="opossum.tana">
@@ -34,11 +34,11 @@
 
 <main id="vp" class="vp"><div id="pages" class="pages"></div></main>
 
-<nav class="pager"><div id="pager" class="pager-pill" role="tablist" aria-label="Pagine"></div></nav>
+<nav class="pager"><div id="pager" class="pager-pill" role="tablist" data-i18n-aria-label="panel.pages"></div></nav>
 
 <div id="undo" class="undo" role="status" hidden>
   <span id="undo-text" class="undo-text num"></span>
-  <button id="undo-cancel" class="undo-cancel" type="button">Annulla</button>
+  <button id="undo-cancel" class="undo-cancel" type="button" data-i18n="undo.cancel"></button>
   <div class="undo-line" aria-hidden="true"><i id="undo-fill"></i></div>
 </div>
 

@@ -11,6 +11,7 @@ import {
   tooltipModel, placeTooltip, resolutionMs, revealIfAllHidden,
 } from './clima-model.js';
 import { drop, check } from './icons.js';
+import { t, applyTexts } from './i18n.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const CURSOR_HIDE_MS = 4000;
@@ -44,9 +45,9 @@ function sync(g, n, tag, attrs = {}) {
 const PAGE_HTML =
   '<div class="cl-strip"></div>' +
   '<div class="ecard cl-card">' +
-  '<div class="cl-head"><h2 class="disp cl-title">Ultime 24 ore</h2>' +
-  '<div class="cl-seg"><button type="button" class="cl-segb sel" data-m="t" aria-pressed="true">Temperatura</button>' +
-  '<button type="button" class="cl-segb" data-m="h" aria-pressed="false">Umidità</button></div></div>' +
+  '<div class="cl-head"><h2 class="disp cl-title" data-i18n="clima.last24"></h2>' +
+  '<div class="cl-seg"><button type="button" class="cl-segb sel" data-m="t" aria-pressed="true" data-i18n="clima.temperature"></button>' +
+  '<button type="button" class="cl-segb" data-m="h" aria-pressed="false" data-i18n="clima.humidity"></button></div></div>' +
   '<div class="cl-chart" data-owns-drag>' +
   '<div class="cl-empty disp" hidden>—</div>' +
   '<div class="cl-tip num" hidden><div class="cl-tip-t"></div><div class="cl-tip-rows"></div></div>' +
@@ -68,17 +69,18 @@ export function createClimaPage() {
   let dragId = null;
   let hideTimer = null;
 
-  const page = { id: 'clima', title: 'Clima', stamp: true, root: null, section: null, render };
+  const page = { id: 'clima', title: t('page.clima'), stamp: true, root: null, section: null, render };
 
   function build() {
     page.root.innerHTML = PAGE_HTML;
+    applyTexts(page.root);
     const q = (sel) => page.root.querySelector(sel);
     els = {
       strip: q('.cl-strip'), chart: q('.cl-chart'), empty: q('.cl-empty'),
       tip: q('.cl-tip'), tipT: q('.cl-tip-t'), tipRows: q('.cl-tip-rows'),
       segs: Array.prototype.slice.call(page.root.querySelectorAll('.cl-segb')),
     };
-    const root = svgEl('svg', { class: 'cl-svg', role: 'img', 'aria-label': 'Ultime 24 ore' }, els.chart);
+    const root = svgEl('svg', { class: 'cl-svg', role: 'img', 'aria-label': t('clima.last24') }, els.chart);
     els.chart.insertBefore(root, els.chart.firstChild);
     svg = {
       root,
@@ -169,7 +171,7 @@ export function createClimaPage() {
       const n = nodes[i];
       n.classList.toggle('hid', r.hidden);
       setAttr(n, 'aria-pressed', r.hidden ? 'false' : 'true');
-      setAttr(n, 'aria-label', `${r.name}: ${r.hidden ? 'mostra' : 'nascondi'} nel grafico`);
+      setAttr(n, 'aria-label', t(r.hidden ? 'clima.chipShow' : 'clima.chipHide', { name: r.name }));
       const bg = r.color || NEUTRAL;
       const sq = n.querySelector('.cl-sq');
       if (sq.style.background !== bg) sq.style.background = bg;
@@ -254,7 +256,7 @@ export function createClimaPage() {
       setAttr(t, 'x', px(xl[i].x));
       setAttr(t, 'y', px(xl[i].y));
       setAttr(t, 'text-anchor', xl[i].anchor);
-      setAttr(t, 'class', xl[i].text === 'adesso' ? 'cl-now' : '');
+      setAttr(t, 'class', xl[i].now ? 'cl-now' : '');
       setText(t, xl[i].text);
     });
     drawCursor();

@@ -9,6 +9,9 @@ import {
   errorToast,
   TIMEOUT_TOAST_WINDOW_MS,
 } from '../solution/public/shell-model.js';
+import { useLanguage } from './helpers/lang.js';
+
+useLanguage('it'); // these tests pin the Italian texts (tests/panel-english.test.js covers English)
 
 test('versionCheck: remembers the first version, reloads when a later hello reports another', () => {
   let r = versionCheck(null, '1.4.0');
