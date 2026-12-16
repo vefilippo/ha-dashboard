@@ -508,3 +508,16 @@ test('a settings save without language is Italian (legacy rule); with one it is 
   assert.equal(withDefaults(noLang).language, 'it');
   assert.equal(withDefaults({ ...noLang, language: 'en' }).language, 'en');
 });
+
+test('a saved language no longer available falls back to English at load and keeps the rest of the config', () => {
+  const p = path.join(tmpDir(), 'config.json');
+  fs.writeFileSync(p, JSON.stringify({ ...sampleConfig(), language: 'de' }));
+  const warns = [];
+  const r = loadConfigWithStatus(p, { now: at, warn: (m) => warns.push(m), languages: ['en', 'it'] });
+  assert.equal(r.error, null, 'not an invalid file: no backup, no empty house');
+  assert.deepEqual(r.config, { ...sampleConfig(), language: 'en' });
+  assert.equal(warns.length, 1);
+  assert.deepEqual(fs.readdirSync(path.dirname(p)), ['config.json']);
+  // A save still refuses an unknown language.
+  assert.equal(validateConfig({ ...sampleConfig(), language: 'de' }, { languages: ['en', 'it'] })[0].code, 'language.unknown');
+});

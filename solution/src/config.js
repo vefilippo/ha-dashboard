@@ -295,6 +295,12 @@ export function loadConfigWithStatus(file, { now = new Date(), warn = console.wa
   try {
     raw = JSON.parse(text);
     const cfg = withDefaults(raw);
+    // A saved language this build no longer has (a contributed file removed): English, keeping the rest
+    // of the config. Only a save insists on an available language.
+    if (Array.isArray(languages) && typeof cfg?.language === 'string' && LANG_CODE.test(cfg.language) && !languages.includes(cfg.language)) {
+      warn(`config: language "${cfg.language}" is not available; using English`);
+      cfg.language = 'en';
+    }
     errors = validateConfig(cfg, { languages });
     if (!errors.length) return { config: cfg, error: null };
   } catch (e) {

@@ -899,3 +899,13 @@ test('empty install: no weather entity -> no forecast polling and no weather in 
   assert.ok(!ha.calls.some((c) => c.domain === 'weather'), 'no get_forecasts call');
   ws.close();
 });
+
+test('languages: with no language files readable the server still loads and saves the config', async () => {
+  fs.rmSync(path.join(publicDir, 'i18n'), { recursive: true, force: true });
+  await start();
+  const j = await (await get('/api/settings')).json();
+  assert.equal(j.configError, null);
+  assert.equal(j.config.rooms.length, sampleConfig().rooms.length);
+  const r = await fetch(base + '/api/settings', { method: 'PUT', headers: JSON_H, body: JSON.stringify(sampleConfig()) });
+  assert.equal(r.status, 200);
+});

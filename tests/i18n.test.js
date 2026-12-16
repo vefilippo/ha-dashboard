@@ -44,6 +44,24 @@ const placeholders = (v) => {
 };
 const isPlural = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
+// Every *.json in the folder must be a usable language (listLanguages would quietly skip a broken one,
+// so a contributor's file would pass the tests and never appear): name, JSON, _meta, locale.
+function catalogProblems(dir) {
+  const d = dir instanceof URL ? dir : new URL(`file:///${String(dir).replace(/\\/g, '/').replace(/^\/+/, '')}/`);
+  const problems = [];
+  for (const f of fs.readdirSync(d).filter((n) => n.endsWith('.json'))) {
+    const code = f.slice(0, -5);
+    if (!/^[a-z]{2}$/.test(code)) { problems.push(`${f}: the name must be a two-letter ISO 639-1 code, e.g. de.json`); continue; }
+    let cat;
+    try { cat = JSON.parse(fs.readFileSync(new URL(f, d), 'utf8')); } catch (e) { problems.push(`${f}: not valid JSON (${e.message})`); continue; }
+    if (!cat?._meta?.name) problems.push(`${f}: _meta.name missing`);
+    if (!cat?._meta?.locale) problems.push(`${f}: _meta.locale missing`);
+    else if (Intl.PluralRules.supportedLocalesOf([cat._meta.locale]).length !== 1) problems.push(`${f}: _meta.locale "${cat._meta.locale}" is not supported`);
+    if (!problems.some((x) => x.startsWith(f)) && !readCatalog(d, code)) problems.push(`${f}: rejected by readCatalog`);
+  }
+  return problems;
+}
+
 test('catalogs: every language has exactly the keys of en.json, the same placeholders, and every plural form its locale needs', () => {
   const langs = listLanguages(I18N_DIR);
   assert.ok(langs.some((l) => l.code === 'en') && langs.some((l) => l.code === 'it'), 'en and it ship');
@@ -94,4 +112,36 @@ test('every validation error code has a text in every shipped language', () => {
     for (const c of found) if (!(`errors.${c}` in cat)) missing.push(`${code}: errors.${c}`);
   }
   assert.deepEqual(missing, []);
+});
+
+test('loadLanguage: a failed download sets nothing and returns null (the page retries); a good one becomes active', async () => {
+  const { loadLanguage, activeTranslator, setTranslator, t } = await import('../solution/public/i18n.js');
+  const realFetch = globalThis.fetch;
+  const en = readCatalog(I18N_DIR, 'en');
+  const it = readCatalog(I18N_DIR, 'it');
+  try {
+    setTranslator(null);
+    globalThis.fetch = async () => { throw new Error('offline'); };
+    assert.equal(await loadLanguage('it'), null);
+    assert.equal(activeTranslator(), null, 'no half-loaded language: raw keys must never reach the wall');
+    globalThis.fetch = async (url) => (String(url).includes('/it.json') ? { ok: false } : { ok: true, json: async () => en });
+    assert.equal(await loadLanguage('it'), null, 'Italian missing: do not show English on an Italian wall');
+    globalThis.fetch = async (url) => ({ ok: true, json: async () => (String(url).includes('/it.json') ? it : en) });
+    const tr = await loadLanguage('it');
+    assert.equal(tr.code, 'it');
+    assert.equal(t('common.noResponse'), 'Non ha risposto. Riprova.');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('catalog check: a broken or misnamed language file is reported, never skipped', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'i18n-'));
+  fs.copyFileSync(new URL('en.json', I18N_DIR), path.join(dir, 'en.json'));
+  fs.writeFileSync(path.join(dir, 'de.json'), '{ not json');
+  fs.writeFileSync(path.join(dir, 'fr.json'), JSON.stringify({ hello: 'no meta' }));
+  fs.writeFileSync(path.join(dir, 'pt-BR.json'), JSON.stringify({ _meta: { name: 'Português', locale: 'pt-BR' } }));
+  const problems = catalogProblems(dir);
+  for (const f of ['de.json', 'fr.json', 'pt-BR.json']) assert.ok(problems.some((p) => p.startsWith(f)), `${f}: ${JSON.stringify(problems)}`);
+  assert.deepEqual(catalogProblems(I18N_DIR), [], 'the shipped files are all valid');
 });
