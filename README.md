@@ -11,6 +11,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/vefilippo/ha-dashboard/actions/workflows/tests.yml"><img alt="tests" src="https://img.shields.io/github/actions/workflow/status/vefilippo/ha-dashboard/tests.yml?branch=main&label=tests&style=flat-square&labelColor=3B1F3A&color=F3B489"></a>
   <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-F3B489?style=flat-square&labelColor=3B1F3A">
   <img alt="Node 22" src="https://img.shields.io/badge/node-22-F3B489?style=flat-square&labelColor=3B1F3A">
   <img alt="Docker" src="https://img.shields.io/badge/docker-one%20container-F3B489?style=flat-square&labelColor=3B1F3A">
