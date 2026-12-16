@@ -25,6 +25,6 @@
 
 ## Releasing (cut-release skill)
 - Only when the owner asks. Markdown layout: `CHANGELOG.md` `## Unreleased` with a `Next version: X.Y.Z` line.
-- Version markers, all equal: `VERSION` and `solution/package.json` `version`. The root `package.json` has none (dev tooling only). The deploy script reads `VERSION` for the image label and the panel's version check.
+- Version markers, all equal: `VERSION`, `solution/package.json` `version` and the two `version` fields of `solution/package-lock.json`. The root `package.json` has none (dev tooling only). The deploy script reads `VERSION` for the image label and the panel's version check.
 - Heading `## X.Y.Z — YYYY-MM-DD`; annotated tag `vX.Y.Z`; commit message `release: vX.Y.Z`.
 - GitHub release: notes from the version's changelog section. No asset: the product is a Docker image built from the tagged source (`solution/`), and GitHub's source archive is what a user builds from.

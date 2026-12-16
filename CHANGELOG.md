@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-Next version: 0.1.0
+Next version: 0.2.0
+
+## 0.1.0 — 2026-12-16
+
 - Continuous integration: GitHub Actions runs `npm run test:all` (node and pytest) on every push to `main` and every pull request; the README shows its status.
 - Public repository: the code is MIT-licensed (the Opossum name, marks and icons are not, see TRADEMARKS.md); a new README with screenshots, the full reference moved to docs/guide.md; examples use generic names, IPs and city.
 - Rooms can turn off through a script ("Spegni con" in Settings): tapping a lit room, and "Spegni tutto", run that script instead of turning the lights off all at once, so Sala can turn its Tavolo bulbs off before the wall switch cuts their power. The room's lights confirm without their wait, as with a scene.
