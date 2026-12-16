@@ -821,3 +821,10 @@ button { font-family: var(--font-text); color: inherit; }
   .scn-c .sp { animation: none; }
   #page-clima .cl-chip.cl-nope { animation: cl-pulse 0.32s ease-in-out; }
 }
+
+/* "Not set up yet" (an empty install): the waiting opossum, a title and one line. */
+.empty-state { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 32px 40px; min-height: 100%; }
+.empty-state[hidden] { display: none; }
+.empty-state .es-art { width: 180px; height: auto; }
+.empty-state .es-title { font-size: 30px; font-weight: 800; margin: 0; }
+.empty-state .es-line { font-size: 19px; color: var(--muted); max-width: 34em; margin: 0; overflow-wrap: anywhere; }

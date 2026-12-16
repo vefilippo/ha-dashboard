@@ -5,6 +5,7 @@
 // Must run on the Android 11 system WebView (Chromium ~90).
 
 import { meterCopy, fmtDec, fmtKwh } from './format.js';
+import { t } from './i18n.js';
 
 const DASH = '—';
 export const GAUGE_MAX_PCT = 120; // the gauge runs past the limit; the tick marks 100 %
@@ -30,14 +31,14 @@ export function meterModel(energy) {
   const ok = usable(energy);
   const kw = ok && isNum(energy.meterW) ? fmtDec(energy.meterW / 1000, 1) : DASH;
   const pctLine = ok && isNum(energy.pct) && isNum(energy.limitW) && energy.limitW > 0
-    ? `${fmtDec(energy.pct, 0)}% di ${fmtDec(energy.limitW / 1000, 1)} kW` : DASH;
+    ? t('energia.pctOfLimit', { pct: fmtDec(energy.pct, 0), limit: fmtDec(energy.limitW / 1000, 1) }) : DASH;
   const fill = ok && isNum(energy.pct) ? clamp01(energy.pct / GAUGE_MAX_PCT) : 0;
   // The 100 % tick and its "limite" label only exist with a contract limit.
   const hasLimit = Boolean(energy) && isNum(energy.limitW) && energy.limitW > 0;
   return {
     kw, pctLine, fill, tier, message,
     tick: hasLimit ? 100 / GAUGE_MAX_PCT : null,
-    limit: hasLimit ? `limite ${fmtDec(energy.limitW / 1000, 1)} kW` : null,
+    limit: hasLimit ? t('energia.limit', { value: fmtDec(energy.limitW / 1000, 1) }) : null,
   };
 }
 
@@ -78,13 +79,13 @@ export function figuresModel(stats, energy, now) {
   if (isNum(s.todayKwh) && isNum(s.usualDelta) && Math.round(s.usualDelta * 10) !== 0) {
     const d = Math.round(s.usualDelta * 10) / 10;
     delta = d > 0
-      ? { text: `+${fmtDec(d, 1)} rispetto al solito`, tone: 'up' }
-      : { text: `${fmtDec(d, 1)} rispetto al solito`, tone: 'flat' };
+      ? { text: t('energia.vsUsual', { delta: `+${fmtDec(d, 1)}` }), tone: 'up' }
+      : { text: t('energia.vsUsual', { delta: fmtDec(d, 1) }), tone: 'flat' };
   }
   const month = isNum(s.monthKwh) ? fmtDec(s.monthKwh, 1) : DASH;
-  const perDay = isNum(s.monthKwh) ? `${fmtDec(s.monthKwh / snapDay(s, now), 1)} al giorno` : '';
+  const perDay = isNum(s.monthKwh) ? t('energia.perDay', { value: fmtDec(s.monthKwh / snapDay(s, now), 1) }) : '';
   const garage = usable(energy) ? power(energy.garageW) : { value: DASH, unit: '' };
-  return { today, delta, month, perDay, garage, garageSub: `oggi ${fmtKwh(s.garageTodayKwh)}` };
+  return { today, delta, month, perDay, garage, garageSub: t('energia.garageToday', { value: fmtKwh(s.garageTodayKwh) }) };
 }
 
 // ---------- hourly chart ----------
@@ -100,14 +101,11 @@ export function niceCeil(x) {
   return 10 * m;
 }
 
-// Italian agreement: "media ultimi 8 lunedì", "media ultimi 8 sabati", "media ultime 8 domeniche";
-// N = 1: "media ultimo lunedì", "media ultimo sabato", "media ultima domenica".
-const PLURAL = { sabato: 'sabati', domenica: 'domeniche' };
+// "media ultimi 8 lunedì" / "avg. last 8 Mondays": one plural text per weekday (0 = Sunday), so each
+// language handles its own agreement (Italian: ultima domenica, ultimi sabati...).
 export function avgLegend(days, weekday) {
-  const day = typeof weekday === 'string' ? weekday : '';
-  const fem = day === 'domenica';
-  if (days === 1) return `media ${fem ? 'ultima' : 'ultimo'} ${day}`.trim();
-  return `media ${fem ? 'ultime' : 'ultimi'} ${fmtDec(days, 0)} ${PLURAL[day] || day}`.trim();
+  if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6) return '';
+  return t(`energia.avg.${weekday}`, { count: days });
 }
 
 const isHi = (v, avg) => isNum(v) && isNum(avg) && v > avg * HI_RATIO && v - avg > HI_MIN_KWH;
@@ -217,5 +215,8 @@ export function listModel(energy) {
     .map((m) => row(m.entityId, m.name || m.entityId, m.w, m.available !== false));
   const live = subs.filter((r) => r.w !== null).sort((a, b) => b.w - a.w);
   const dead = subs.filter((r) => r.w === null);
-  return live.concat(dead, [row('altro', 'Altro', energy.altroW, true)]).map(({ w, ...r }) => r);
+  return live.concat(dead, [row('altro', t('energia.other'), energy.altroW, true)]).map(({ w, ...r }) => r);
 }
+
+// No energy sensor configured at all (an empty install): the page shows its "not set up" state.
+export const energiaEmpty = (view) => Boolean(view && view.setup && view.setup.energy === false);

@@ -4,7 +4,7 @@
 // view updates that arrive every few seconds, so cards are never rebuilt while their rooms stay).
 //
 // The scene/mascot and the presence headline sit outside .pin, so they stay readable offline
-// (playing dead + "Faccio il morto."); everything inside .pin is greyed and untouchable offline.
+// (playing dead + the offline line); everything inside .pin is greyed and untouchable offline.
 // Must run on the Android 11 system WebView (Chromium ~90).
 
 import { casaStrip } from './format.js';
@@ -12,9 +12,10 @@ import { bulb, shutter, sliders, drop, bolt, chevronRight, arrowUp, arrowDown } 
 import {
   addPending, reconcile, dropForIntent, nextDeadline, cardModel, guestsModel, guestsIntent, presenceModel,
   bulkOffLabel, roomKey, coverKey, GUESTS_KEY, presenceIntent, sceneArt, residentsModel, roomTapEntry,
+  casaEmptyModel,
 } from './casa-model.js';
-
-const NO_RESPONSE = 'Non ha risposto. Riprova.';
+import { emptyHtml, showEmpty } from './empty-state.js';
+import { t } from './i18n.js';
 const SHUTTER_ICON = { open: 'open', half: 'half', closed: 'closed', moving: 'moving' };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -30,11 +31,12 @@ function setHtml(el, key, html) {
   }
 }
 
-const CARD_HTML = '<button class="card-main" type="button"><span class="card-bulb"></span>' +
+// Built on use: the texts come from the language loaded before the first render.
+const cardHtml = () => '<button class="card-main" type="button"><span class="card-bulb"></span>' +
   '<span class="txt"><span class="nm"></span><span class="st"><span class="scn-tag" hidden></span><span class="st-t"></span></span></span></button>' +
   '<div class="acts">' +
   '<button class="hit" type="button" data-act="cover" hidden><span class="chipv"><span class="chip-ic"></span><span class="chip-w"></span></span></button>' +
-  `<button class="hit" type="button" data-act="regola" aria-label="Regola luci" hidden><span class="adjv">${sliders(22)}</span></button>` +
+  `<button class="hit" type="button" data-act="regola" aria-label="${esc(t('casa.adjustLights'))}" hidden><span class="adjv">${sliders(22)}</span></button>` +
   '</div><div class="bar" hidden><i></i></div>' +
   `<div class="badge num" hidden><span class="b-t"></span><span class="hum">${drop(14)}<span class="b-h"></span></span></div>`;
 
@@ -48,7 +50,7 @@ export function createCasaPage({ goPage, toast }) {
   let last = null; // { store, send } of the latest render
   let shownButton = null; // the big button's { label, kind } as on screen
 
-  const page = { id: 'casa', title: 'Casa', stamp: false, root: null, section: null, render };
+  const page = { id: 'casa', title: t('page.casa'), stamp: false, root: null, section: null, render };
 
   function build() {
     const section = page.section;
@@ -65,19 +67,20 @@ export function createCasaPage({ goPage, toast }) {
 
     page.root.innerHTML =
       `<button class="estrip" type="button" hidden>${bolt(22)}<span class="estrip-text num"></span>` +
-      `<span class="estrip-go">Energia${chevronRight(20)}</span></button>` +
+      `<span class="estrip-go">${esc(t('page.energia'))}${chevronRight(20)}</span></button>` +
       '<div class="casa-ctrl"><button class="big" type="button" hidden></button>' +
-      '<div class="guests"><button class="g-on" type="button" aria-pressed="false">Ho ospiti</button>' +
-      '<div class="g-box" role="group" aria-label="Ospiti in casa" hidden><div class="g-txt"><b>Ospiti in casa</b>' +
-      '<small>Automazioni di presenza in pausa</small></div><button class="g-end" type="button">Fine</button></div></div></div>' +
-      '<div class="casa-right"><div class="grid"></div><div class="bulk">' +
+      `<div class="guests"><button class="g-on" type="button" aria-pressed="false">${esc(t('guests.button'))}</button>` +
+      `<div class="g-box" role="group" aria-label="${esc(t('guests.title'))}" hidden><div class="g-txt"><b>${esc(t('guests.title'))}</b>` +
+      `<small>${esc(t('guests.paused'))}</small></div><button class="g-end" type="button">${esc(t('guests.end'))}</button></div></div></div>` +
+      `<div class="casa-right">${emptyHtml({ art: false })}<div class="grid"></div><div class="bulk">` +
       '<button type="button" data-bulk="off"></button>' +
-      `<button type="button" data-bulk="open">${arrowUp(22)}<span>Apri tutte</span></button>` +
-      `<button type="button" data-bulk="close">${arrowDown(22)}<span>Chiudi tutte</span></button>` +
+      `<button type="button" data-bulk="open">${arrowUp(22)}<span>${esc(t('casa.openAll'))}</span></button>` +
+      `<button type="button" data-bulk="close">${arrowDown(22)}<span>${esc(t('casa.closeAll'))}</span></button>` +
       '</div></div>';
 
     const q = (sel, root = section) => root.querySelector(sel);
     els = {
+      empty: q('.empty-state'), bulk: q('.bulk'),
       artCasa: q('.art-casa'), artOspiti: q('.art-ospiti'), artDead: q('.art-dead'), line: q('.casa-line'), sub: q('.casa-sub'),
       res: q('.casa-res'), strip: q('.estrip'), stripText: q('.estrip-text'), big: q('.big'),
       guests: q('.guests'), gOn: q('.g-on'), gBox: q('.g-box'),
@@ -191,13 +194,18 @@ export function createCasaPage({ goPage, toast }) {
     }
     const r = reconcile(pending, store.view, Date.now());
     pending = r.pending;
-    if (r.timedOut) toast(NO_RESPONSE, r.timedOutIntents);
+    if (r.timedOut) toast(t('common.noResponse'), r.timedOutIntents);
     schedule();
     draw(store);
   }
 
   function draw(store) {
     const view = store.view;
+    // No rooms (an empty install): the "not set up" block replaces the grid and the bulk buttons.
+    const empty = casaEmptyModel(view, location.origin);
+    showEmpty(els.empty, empty);
+    els.grid.hidden = Boolean(empty);
+    els.bulk.hidden = Boolean(empty);
     const offline = store.offline;
 
     const p = presenceModel(view, offline, store.lastDataAt);
@@ -265,7 +273,7 @@ export function createCasaPage({ goPage, toast }) {
         const el = document.createElement('div');
         el.className = 'card';
         el.dataset.name = r.name;
-        el.innerHTML = CARD_HTML;
+        el.innerHTML = cardHtml();
         els.grid.appendChild(el);
         const q = (s) => el.querySelector(s);
         return {
@@ -296,7 +304,7 @@ export function createCasaPage({ goPage, toast }) {
       c.chip.className = `chipv ${ch.tone}${ch.pending ? ' pend' : ''}`;
       setHtml(c.chipIc, `${ch.icon}|${ch.dir}`, shutter(SHUTTER_ICON[ch.icon], 20, ch.dir === 'up' ? 'up' : 'down'));
       setText(c.chipW, ch.word);
-      c.cover.setAttribute('aria-label', `Tapparella ${m.name}: ${ch.word}`);
+      c.cover.setAttribute('aria-label', t('casa.coverLabel', { name: m.name, state: ch.word }));
       c.cover.disabled = !ch.action;
     }
     c.regola.hidden = !m.regola;

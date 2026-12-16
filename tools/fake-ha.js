@@ -4,7 +4,7 @@
 // Also seeds sensor.fake_* power/energy/temperature/humidity sensors (power drifts slowly, energy
 // accumulates) and answers the recorder statistics commands with deterministic synthetic data.
 import { WebSocketServer } from 'ws';
-import { defaultConfig } from '../solution/src/default-config.js';
+import { sampleConfig } from './sample-config.js';
 
 const COVER_TRAVEL_MS = 4000;
 const COVER_STEP_MS = 500;
@@ -187,7 +187,7 @@ function seedStates(config, extraResidents = false) {
 // silentCovers: covers report only the final open/closed state (no opening/closing, no positions
 // while travelling), like some real shutter integrations.
 // extraResidents: a second, away resident (person.anna) in the Residenti group.
-export function startFakeHa({ port = 0, config = defaultConfig(), logger = console, silentCovers = false, extraResidents = false } = {}) {
+export function startFakeHa({ port = 0, config = sampleConfig(), logger = console, silentCovers = false, extraResidents = false } = {}) {
   const states = seedStates(config, extraResidents);
   const wss = new WebSocketServer({ port });
   const subscribers = new Set();

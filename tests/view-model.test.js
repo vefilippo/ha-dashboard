@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildView, kelvinToHex } from '../solution/src/view-model.js';
+import { sampleConfig } from '../tools/sample-config.js';
 import { defaultConfig } from '../solution/src/default-config.js';
 
 const st = (id, state, attributes = {}) => ({ entity_id: id, state, attributes });
@@ -26,7 +27,7 @@ const groupStates = () => {
   s['light.tavolo'] = st('light.tavolo', 'off', { friendly_name: 'Tavolo', supported_color_modes: ['color_temp'], brightness: 255, color_temp_kelvin: 2700 });
   return s;
 };
-const salaCfg = (extra = {}) => ({ ...defaultConfig(), rooms: [{ name: 'Sala', lights: ['light.luci_sala'], covers: [], temperature: null, humidity: null, ...extra }] });
+const salaCfg = (extra = {}) => ({ ...sampleConfig(), rooms: [{ name: 'Sala', lights: ['light.luci_sala'], covers: [], temperature: null, humidity: null, ...extra }] });
 
 test('group light expands to members; room aggregates', () => {
   const cfg = salaCfg();
@@ -112,7 +113,7 @@ test('ct light colour comes from kelvin', () => {
 });
 
 test('covers: partial between 5 and 95, counted open', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const s = baseStates(cfg, { covers: 'closed' });
   const id = 'cover.rolling_shutter_switch_4_window_covering';
   s[id] = st(id, 'open', { current_position: 50 });
@@ -129,7 +130,7 @@ test('covers: partial between 5 and 95, counted open', () => {
 });
 
 test('covers: opening counts, unavailable/missing do not, closing/closed do not', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const s = baseStates(cfg, { covers: 'closed' });
   s['cover.studio_tapparelle_studio'].state = 'opening';
   s['cover.rolling_shutter_switch_3_window_covering'].state = 'unavailable';
@@ -145,7 +146,7 @@ test('covers: opening counts, unavailable/missing do not, closing/closed do not'
 });
 
 test('presence: 1 home gives residentName from friendly_name, else null', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const s = baseStates(cfg, { persons: ['home', 'not_home'] });
   s['person.p0'].attributes = { friendly_name: 'Marco' };
   let v = buildView(cfg, s, null);
@@ -156,7 +157,7 @@ test('presence: 1 home gives residentName from friendly_name, else null', () => 
 });
 
 test('automations off: presence unchanged, automationsOn false', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const s = baseStates(cfg, { persons: ['home', 'not_home'], autos: 'off' });
   const v = buildView(cfg, s, null);
   assert.equal(v.presence, 'leave');
@@ -166,7 +167,7 @@ test('automations off: presence unchanged, automationsOn false', () => {
 });
 
 test('automationsConfigured: true with presence automations, false with none', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   assert.equal(buildView(cfg, baseStates(cfg, { persons: ['home', 'not_home'] }), null).automationsConfigured, cfg.presenceAutomations.length > 0);
   assert.ok(cfg.presenceAutomations.length > 0, 'default config has presence automations');
   cfg.presenceAutomations = [];
@@ -174,7 +175,7 @@ test('automationsConfigured: true with presence automations, false with none', (
 });
 
 test('missing or unavailable presence automations are ignored, never read as guests', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const [a, b] = cfg.presenceAutomations;
   const s = baseStates(cfg, { persons: ['home', 'not_home'] });
   delete s[a]; // renamed in HA
@@ -197,7 +198,7 @@ test('missing or unavailable presence automations are ignored, never read as gue
 });
 
 const energyCfg = () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   cfg.energy = { ...cfg.energy, totalPower: 'sensor.casa', garagePower: 'sensor.garage', subMeters: ['sensor.a', 'sensor.b'], limitKw: 4.5 };
   return cfg;
 };
@@ -209,7 +210,7 @@ const eStates = (house, garage = '0') => ({
 });
 
 test('energy: null unless totalPower configured', () => {
-  assert.equal(buildView(defaultConfig(), {}, null).energy, null);
+  assert.equal(buildView(sampleConfig(), {}, null).energy, null);
 });
 
 test('energy: tiers and pct against limit', () => {
@@ -260,14 +261,14 @@ test('room climate: null when unconfigured; parses numbers; garbage gives null',
 });
 
 test('outside: null unless a sensor is configured', () => {
-  assert.equal(buildView(defaultConfig(), {}, null).outside, null);
-  const cfg = defaultConfig();
+  assert.equal(buildView(sampleConfig(), {}, null).outside, null);
+  const cfg = sampleConfig();
   cfg.outside = { temperature: 'sensor.ot', humidity: null, label: 'Roma' };
   assert.deepEqual(buildView(cfg, { 'sensor.ot': st('sensor.ot', '7.5') }, null).outside, { temp: 7.5, humidity: null, label: 'Roma' });
 });
 
 test('presets and ui passed through', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const v = buildView(cfg, {}, null);
   assert.deepEqual(v.presets, cfg.presets);
   assert.deepEqual(v.ui, cfg.ui);
@@ -297,7 +298,7 @@ test('garbage states never produce NaN', () => {
 });
 
 test('presence unknown: group missing, unavailable, or without entity_id', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const check = (s) => {
     const v = buildView(cfg, s, null);
     assert.equal(v.presence, 'unknown');
@@ -491,7 +492,7 @@ test('no negative zero from rounding', () => {
 });
 
 test('room order kept; rooms without lights still present', () => {
-  const cfg = { ...defaultConfig(), rooms: [
+  const cfg = { ...sampleConfig(), rooms: [
     { name: 'Z', lights: [], covers: ['cover.z'], temperature: null, humidity: null },
     { name: 'A', lights: ['light.a'], covers: [], temperature: null, humidity: null },
   ] };
@@ -502,7 +503,7 @@ test('room order kept; rooms without lights still present', () => {
 });
 
 test('presence: 1 home leave, 2 home others, 0 home arrive', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   let v = buildView(cfg, baseStates(cfg, { persons: ['home', 'not_home'] }), null);
   assert.equal(v.presence, 'leave');
   assert.equal(v.homeCount, 1);
@@ -516,28 +517,28 @@ test('presence: 1 home leave, 2 home others, 0 home arrive', () => {
 });
 
 test('presence: person in zone Lavoro is not home', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const v = buildView(cfg, baseStates(cfg, { persons: ['home', 'Lavoro'] }), null);
   assert.equal(v.presence, 'leave');
   assert.equal(v.homeCount, 1);
 });
 
 test('presence: missing person entity is not home', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const s = baseStates(cfg, { persons: ['home', 'home'] });
   delete s['person.p1'];
   assert.equal(buildView(cfg, s, null).presence, 'leave');
 });
 
 test('weather summary passed through', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const w = { temp: 12, condition: 'sunny' };
   assert.equal(buildView(cfg, baseStates(cfg), w).weather, w);
   assert.equal(buildView(cfg, baseStates(cfg), null).weather, null);
 });
 
 test('inputs are not mutated', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const s = baseStates(cfg, { lights: 'on', covers: 'open' });
   const cfgCopy = structuredClone(cfg);
   const sCopy = structuredClone(s);
@@ -547,7 +548,7 @@ test('inputs are not mutated', () => {
 });
 
 test('residents: one entry per group member in order, home only for state "home"', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const s = baseStates(cfg);
   s[cfg.residentiGroup] = st(cfg.residentiGroup, 'home', { entity_id: ['person.a', 'person.b', 'person.c'] });
   s['person.a'] = st('person.a', 'home', { friendly_name: 'Alice' });
@@ -563,7 +564,7 @@ test('residents: one entry per group member in order, home only for state "home"
 });
 
 test('residents: [] when the group is missing or unavailable', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const s = baseStates(cfg);
   s[cfg.residentiGroup] = st(cfg.residentiGroup, 'unavailable', { entity_id: ['person.a'] });
   assert.deepEqual(buildView(cfg, s, null).residents, []);
@@ -572,7 +573,7 @@ test('residents: [] when the group is missing or unavailable', () => {
 });
 
 test('scenes: each room lists its scenes (first = default) and no lit scene yet', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   cfg.rooms[1].scenes = [{ entity: 'script.sala_soft', name: 'Soft' }, { entity: 'scene.sala_cena', name: 'Cena' }];
   const v = buildView(cfg, {}, null);
   assert.deepEqual(v.rooms[1].scenes, [
@@ -584,9 +585,32 @@ test('scenes: each room lists its scenes (first = default) and no lit scene yet'
 });
 
 test('offScript: the view carries each room off script (null when none)', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   cfg.rooms[1].offScript = 'script.sala_spegni';
   const v = buildView(cfg, {}, null);
   assert.equal(v.rooms[1].offScript, 'script.sala_spegni');
   assert.equal(v.rooms[0].offScript, null);
+});
+
+test('languages: the view carries the configured language', () => {
+  const cfg = sampleConfig();
+  assert.equal(buildView(cfg, {}, null).language, 'it');
+  cfg.language = 'en';
+  assert.equal(buildView(cfg, {}, null).language, 'en');
+});
+
+test('empty install: the view builds, nothing is set up, presence is unset', () => {
+  const v = buildView(defaultConfig(), {}, null);
+  assert.deepEqual(v.rooms, []);
+  assert.equal(v.weather, null);
+  assert.equal(v.presence, 'unset');
+  assert.deepEqual(v.residents, []);
+  assert.deepEqual(v.setup, { energy: false, climate: false });
+  assert.deepEqual(v.scripts, { leave: false, arrive: false });
+  const s = sampleConfig();
+  s.energy.totalPower = 'sensor.p';
+  s.rooms[0].temperature = 'sensor.t';
+  const w = buildView(s, {}, null);
+  assert.deepEqual(w.setup, { energy: true, climate: true });
+  assert.deepEqual(w.scripts, { leave: true, arrive: true });
 });

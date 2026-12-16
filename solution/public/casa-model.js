@@ -12,6 +12,7 @@
 // views arrive every few seconds for unrelated reasons (energy), so "a view arrived" proves nothing.
 
 import { presenceCopy, roomStateText, coverWord, fmtTemp, fmtHum, lastDataLine } from './format.js';
+import { t } from './i18n.js';
 
 export const PENDING_MS = 3000; // no confirmation within this: revert + "Non ha risposto. Riprova."
 export const MOVE_MS = 60000; // a panel-sent cover move shows "si apre…/si chiude…" at most this long
@@ -161,7 +162,7 @@ export function cardModel(room, pending = {}) {
     on,
     pending: Boolean(entry),
     tag: lit ? lit.name : null,
-    state: entry ? (on ? 'Accesa' : 'Spenta') : lit ? `${room.onCount || 0} di ${room.lightCount || 0}` : roomStateText(room),
+    state: entry ? (on ? t('room.on') : t('room.off')) : lit ? t('room.count', { on: room.onCount || 0, total: room.lightCount || 0 }) : roomStateText(room),
     color: on ? (room.color || null) : null,
     bar: !entry && room.on && room.dimmable && isNum(room.brightness) ? room.brightness : null,
     badge: climate ? { temp: fmtTemp(climate.temp), hum: isNum(climate.humidity) ? fmtHum(climate.humidity) : null } : null,
@@ -191,8 +192,8 @@ export function residentsModel(view, offline) {
   if (list.length < 2) return null;
   return list.map((r) => {
     const name = String(r.name);
-    const text = r.home === true ? 'a casa' : 'fuori';
-    return { name, home: r.home === true, text, label: `${name}, ${text}` };
+    const text = r.home === true ? t('resident.home') : t('resident.away');
+    return { name, home: r.home === true, text, label: t('resident.label', { name, text }) };
   });
 }
 
@@ -208,7 +209,7 @@ export function presenceIntent(button) {
 
 export function presenceModel(view, offline, lastDataAt) {
   if (offline) {
-    return { line: 'Faccio il morto.', sub: lastDataLine(isNum(lastDataAt) ? new Date(lastDataAt) : null), button: null, art: 'dead' };
+    return { line: t('panel.offline'), sub: lastDataLine(isNum(lastDataAt) ? new Date(lastDataAt) : null), button: null, art: 'dead' };
   }
   if (!view) return { line: '', sub: '', button: null, art: 'casa' };
   const c = presenceCopy(view);
@@ -217,5 +218,12 @@ export function presenceModel(view, offline, lastDataAt) {
 
 export function bulkOffLabel(view) {
   const n = view && isNum(view.roomsOnCount) && view.roomsOnCount > 0 ? Math.round(view.roomsOnCount) : 0;
-  return n ? `Spegni tutte · ${n}` : 'Spegni tutte';
+  return n ? t('casa.allOffCount', { count: n }) : t('casa.allOff');
+}
+
+// An install without rooms: Casa shows this instead of the grid (the "waiting" opossum and where to
+// add rooms: Settings opens from a PC or phone, never from the tablet). null when there are rooms.
+export function casaEmptyModel(view, panelUrl) {
+  if (!view || !Array.isArray(view.rooms) || view.rooms.length > 0) return null;
+  return { title: t('casa.emptyTitle'), line: t('casa.emptyLine', { url: `${String(panelUrl).replace(/\/$/, '')}/settings` }), art: 'waiting' };
 }

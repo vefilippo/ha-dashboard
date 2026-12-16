@@ -14,6 +14,8 @@
 // An entry is confirmed when the view shows its result (brightness within CONFIRM_TOL %), or
 // reverted after PENDING_MS ("Non ha risposto. Riprova."), or on a server error for its intent.
 
+import { t } from './i18n.js';
+
 export const THROTTLE_MS = 250; // at most one brightness intent per light per this interval
 export const CONFIRM_TOL = 2; // % a reported brightness may differ from the one sent
 export const PENDING_MS = 3000;
@@ -199,7 +201,7 @@ function allRow(lights, rows, presets, pending) {
   return {
     key: ALL_KEY,
     entityId: null,
-    name: 'Tutte',
+    name: t('sheet.all'),
     available: dimRows.some((r) => r.available),
     dimmable: true,
     on: dimRows.some((r) => r.on),

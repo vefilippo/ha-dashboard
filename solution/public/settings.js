@@ -3,8 +3,9 @@ import {
   addPreset, removePreset, renamePreset, setPresetValue, presetCount, canAddPreset, MAX_PRESETS,
   MAX_SUBMETERS, MAX_HOLD_SECONDS, setPowerSensor, subMeterCandidates, sensorOptions, configErrorText,
   MAX_SCENE_NAME, canAddScene, addScene, removeScene, moveScene, sceneOptions,
-  SECTIONS, parseRoute, routeHash, roomSummary, pickerView, setCover, roomsWithErrors,
+  SECTIONS, parseRoute, routeHash, roomSummary, pickerView, setCover, roomsWithErrors, errorText,
 } from './settings-model.js';
+import { t, applyTexts, loadLanguage, renderErrors, activeTranslator } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 const DOMAINS = ['light', 'switch', 'cover', 'weather', 'script', 'scene', 'automation', 'group'];
@@ -12,7 +13,6 @@ const SENSOR_CLASSES = ['temperature', 'humidity', 'power', 'energy'];
 const ENERGY_SELECTS = [['totalPower', 'power'], ['totalEnergy', 'energy'], ['garagePower', 'power'], ['garageEnergy', 'energy']];
 const UI_NUMBERS = [['ui', 'undoSeconds'], ['ui', 'homeAfterSeconds'], ['energy', 'limitKw'], ['energy', 'avgWeekdays']];
 const WIDE = matchMedia('(min-width: 900px)');
-const HOLD_HELP = 'Attesa: secondi che un nuovo stato deve durare prima che il pannello lo mostri. 0 = subito.';
 const PICKER_LIMIT = 50;
 
 let entities = {};   // domain -> [{entity_id, name}]
@@ -21,6 +21,8 @@ let state = null;    // editable form state
 let saved = null;    // JSON of last saved payload
 let residenti = [];
 let current = { section: 'stanze', room: null };
+let languages = []; // [{ code, name, locale }] from the server
+let loadedLanguage = null; // the language this page shows
 
 // Text from HA (names, ids) only ever goes through textContent / option.text.
 function el(tag, props = {}, ...kids) {
@@ -74,8 +76,8 @@ function keepFocus(box, fn, fallback) {
   target?.focus();
 }
 
-// The chosen entities as rows (name, id, optional extra control, ×) plus "+ Aggiungi…" that opens a search.
-function chosenPicker({ title, help, addLabel = '+ Aggiungi', base, get, add, remove, max = Infinity, extra }) {
+// The chosen entities as rows (name, id, optional extra control, ×) plus "+ Add…" that opens a search.
+function chosenPicker({ title, help, addLabel = t('settings.add'), base, get, add, remove, max = Infinity, extra }) {
   const box = el('fieldset', { class: 'picker' });
   let open = false;
   let query = '';
@@ -86,29 +88,29 @@ function chosenPicker({ title, help, addLabel = '+ Aggiungi', base, get, add, re
       const missing = !names.has(id);
       return el('div', { class: 'prow' },
         el('div', { class: 'nm' }, el('b', { text: missing ? id : names.get(id) }),
-          el('small', { text: missing ? `${id} (non trovato)` : id, class: missing ? 'missing' : '' })),
+          el('small', { text: missing ? t('settings.notFound', { id }) : id, class: missing ? 'missing' : '' })),
         extra ? extra(id) : null,
-        el('button', { type: 'button', class: 'icon ghost', text: '×', 'aria-label': `Togli ${names.get(id) ?? id}`, onclick: () => { remove(id); draw(); refresh(); } }));
+        el('button', { type: 'button', class: 'icon ghost', text: '×', 'aria-label': t('settings.remove', { name: names.get(id) ?? id }), onclick: () => { remove(id); draw(); refresh(); } }));
     });
     const full = get().length >= max;
     const addBtn = el('button', { type: 'button', class: 'add', text: addLabel, disabled: full, 'aria-expanded': String(open && !full), onclick: () => { open = !open; query = ''; draw(open); } });
     const kids = [el('legend', { text: title }), help ? el('p', { class: 'help', text: help }) : null, ...rows, addBtn];
     if (open && !full) {
-      const search = el('input', { type: 'text', value: query, placeholder: 'Cerca…', 'aria-label': `Cerca: ${title}`, autocomplete: 'off' });
+      const search = el('input', { type: 'text', value: query, placeholder: t('settings.search'), 'aria-label': t('settings.searchIn', { title }), autocomplete: 'off' });
       const list = el('div', { class: 'pop-list' });
       const fill = () => {
         const { shown, more } = pickerView(base(), get(), query, PICKER_LIMIT);
         const items = shown.map((it) => el('button', {
           type: 'button', class: 'pop-item', onclick: () => { add(it.entity_id); open = false; draw(); refresh(); focusAdd(); },
         }, el('span', { text: it.name }), el('small', { text: it.entity_id })));
-        if (more) items.push(el('p', { class: 'help', text: `Altre ${more}: scrivi per cercare.` }));
-        list.replaceChildren(...(items.length ? items : [el('p', { class: 'help', text: 'Nessuna entità trovata.' })]));
+        if (more) items.push(el('p', { class: 'help', text: t('settings.more', { count: more }) }));
+        list.replaceChildren(...(items.length ? items : [el('p', { class: 'help', text: t('settings.noMatch') })]));
       };
       const close = () => { open = false; draw(); focusAdd(); };
       search.addEventListener('input', () => { query = search.value; fill(); });
       search.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } });
       fill();
-      kids.push(el('div', { class: 'pop' }, el('div', { class: 'pop-head' }, search, el('button', { type: 'button', text: 'Chiudi', onclick: close })), list));
+      kids.push(el('div', { class: 'pop' }, el('div', { class: 'pop-head' }, search, el('button', { type: 'button', text: t('settings.close'), onclick: close })), list));
       if (focusSearch) queueMicrotask(() => search.focus());
     }
     box.replaceChildren(...kids.filter(Boolean));
@@ -117,13 +119,14 @@ function chosenPicker({ title, help, addLabel = '+ Aggiungi', base, get, add, re
   return box;
 }
 
+// Optional (an empty install has none): "— none —" maps to null.
 function fillSelect(sel, domain, value, onChange) {
-  sel.replaceChildren();
-  for (const it of itemsFor(entities[domain] ?? [], [value])) {
-    sel.append(el('option', { value: it.entity_id, text: it.missing ? `${it.entity_id} (non trovato)` : `${it.name} — ${it.entity_id}` }));
+  sel.replaceChildren(el('option', { value: '', text: t('settings.none') }));
+  for (const it of itemsFor(entities[domain] ?? [], value ? [value] : [])) {
+    sel.append(el('option', { value: it.entity_id, text: it.missing ? t('settings.notFound', { id: it.entity_id }) : `${it.name} — ${it.entity_id}` }));
   }
-  sel.value = value;
-  sel.onchange = () => { onChange(sel.value); refresh(); };
+  sel.value = value ?? '';
+  sel.onchange = () => { onChange(sel.value || null); refresh(); };
 }
 
 // Optional sensor: "— nessuno —" maps to null.
@@ -188,8 +191,8 @@ function renderRoomList() {
       type: 'button', class: `room-row${err ? ' err' : ''}`, 'data-fk': `room-${i}`, 'aria-current': String(current.room === i),
       onclick: () => go({ section: 'stanze', room: i }),
     }, el('span', { class: 'ord', text: String(i + 1) }),
-    el('span', { class: 'rr' }, el('b', { text: room.name.trim() || `Stanza ${i + 1}` }), el('small', { text: roomSummary(room) })),
-    err ? el('span', { class: 'bang', text: '!', title: 'Da correggere' }) : el('span', { class: 'chev', text: '›', 'aria-hidden': 'true' }));
+    el('span', { class: 'rr' }, el('b', { text: room.name.trim() || t('settings.label.roomN', { n: i + 1 }) }), el('small', { text: roomSummary(room) })),
+    err ? el('span', { class: 'bang', text: '!', title: t('settings.fix') }) : el('span', { class: 'chev', text: '›', 'aria-hidden': 'true' }));
   })));
   $('add-room').disabled = !canAddRoom(state.rooms);
 }
@@ -200,34 +203,34 @@ function scenesBlock(i) {
   room.scenes = room.scenes ?? [];
   const redo = (fn) => () => { state.rooms[i] = fn(state.rooms[i]); renderRoomEditor(); refresh(); };
   const rows = room.scenes.map((sc, k) => {
-    const sel = el('select', { 'aria-label': `Scena ${k + 1}` });
+    const sel = el('select', { 'aria-label': t('settings.sceneN', { n: k + 1 }) });
     sel.replaceChildren(...sceneOptions(entities.script ?? [], entities.scene ?? [], sc.entity).map((o) => el('option', { value: o.value, text: o.text })));
     sel.value = sc.entity;
     sel.onchange = () => { sc.entity = sel.value; refresh(); };
-    const name = el('input', { type: 'text', value: sc.name, maxLength: MAX_SCENE_NAME, placeholder: 'Nome', 'aria-label': `Nome scena ${k + 1}` });
+    const name = el('input', { type: 'text', value: sc.name, maxLength: MAX_SCENE_NAME, placeholder: t('settings.name'), 'aria-label': t('settings.sceneNameN', { n: k + 1 }) });
     name.addEventListener('input', () => { sc.name = name.value; refresh(); });
     return el('div', { class: 'scene-row' }, sel, name,
-      el('button', { type: 'button', class: 'icon', text: '▲', 'aria-label': 'Sposta su', disabled: k === 0, onclick: redo((r) => moveScene(r, k, -1)) }),
-      el('button', { type: 'button', class: 'icon', text: '▼', 'aria-label': 'Sposta giù', disabled: k === room.scenes.length - 1, onclick: redo((r) => moveScene(r, k, 1)) }),
-      el('button', { type: 'button', class: 'icon ghost', text: '×', 'aria-label': `Elimina scena ${k + 1}`, onclick: redo((r) => removeScene(r, k)) }));
+      el('button', { type: 'button', class: 'icon', text: '▲', 'aria-label': t('settings.moveUp'), disabled: k === 0, onclick: redo((r) => moveScene(r, k, -1)) }),
+      el('button', { type: 'button', class: 'icon', text: '▼', 'aria-label': t('settings.moveDown'), disabled: k === room.scenes.length - 1, onclick: redo((r) => moveScene(r, k, 1)) }),
+      el('button', { type: 'button', class: 'icon ghost', text: '×', 'aria-label': t('settings.deleteSceneN', { n: k + 1 }), onclick: redo((r) => removeScene(r, k)) }));
   });
-  return el('fieldset', { class: 'picker scenes' }, el('legend', { text: 'Scene' }),
-    el('p', { class: 'help', text: 'La prima è quella che si accende toccando la stanza.' }),
+  return el('fieldset', { class: 'picker scenes' }, el('legend', { text: t('settings.scenes') }),
+    el('p', { class: 'help', text: t('settings.scenesHelp') }),
     ...rows,
-    el('button', { type: 'button', class: 'add', text: '+ Aggiungi scena', disabled: !canAddScene(room), onclick: redo(addScene) }));
+    el('button', { type: 'button', class: 'add', text: t('settings.addScene'), disabled: !canAddScene(room), onclick: redo(addScene) }));
 }
 
 function holdInput(id) {
   const input = el('input', {
     type: 'number', min: 0, max: MAX_HOLD_SECONDS, step: 1, inputMode: 'numeric',
-    value: String(state.lightHold[id] ?? 0), 'aria-label': `Attesa ${id} (s)`,
+    value: String(state.lightHold[id] ?? 0), 'aria-label': t('settings.waitFor', { id }),
   });
   input.addEventListener('input', () => {
     if (input.value.trim() === '') delete state.lightHold[id];
     else state.lightHold[id] = Number(input.value);
     refresh();
   });
-  return el('label', { class: 'wait' }, 'attesa ', input, ' s');
+  return el('label', { class: 'wait' }, `${t('settings.wait')} `, input, ' s');
 }
 
 function renderRoomEditor() {
@@ -238,11 +241,11 @@ function drawRoomEditor() {
   const box = $('room-edit');
   const i = current.room;
   if (i === null || !state.rooms[i]) {
-    box.replaceChildren(el('p', { class: 'help', text: state.rooms.length ? 'Scegli una stanza.' : 'Nessuna stanza: aggiungine una.' }));
+    box.replaceChildren(el('p', { class: 'help', text: state.rooms.length ? t('settings.pickRoom') : t('settings.noRooms') }));
     return;
   }
   const room = state.rooms[i];
-  const name = el('input', { type: 'text', value: room.name, placeholder: 'Nome stanza', 'aria-label': 'Nome stanza', class: 'room-name' });
+  const name = el('input', { type: 'text', value: room.name, placeholder: t('settings.roomName'), 'aria-label': t('settings.roomName'), class: 'room-name' });
   name.addEventListener('input', () => { room.name = name.value; refresh(); });
   const move = (delta) => () => {
     const j = Math.max(0, Math.min(state.rooms.length - 1, i + delta));
@@ -259,42 +262,42 @@ function drawRoomEditor() {
     refresh();
   };
   const head = el('div', { class: 'room-head' }, name,
-    el('button', { type: 'button', class: 'icon', text: '▲', 'aria-label': 'Sposta su', disabled: i === 0, onclick: move(-1) }),
-    el('button', { type: 'button', class: 'icon', text: '▼', 'aria-label': 'Sposta giù', disabled: i === state.rooms.length - 1, onclick: move(1) }),
-    el('button', { type: 'button', class: 'icon ghost', 'aria-label': 'Elimina stanza', title: 'Elimina stanza', onclick: del }, binIcon()));
+    el('button', { type: 'button', class: 'icon', text: '▲', 'aria-label': t('settings.moveUp'), disabled: i === 0, onclick: move(-1) }),
+    el('button', { type: 'button', class: 'icon', text: '▼', 'aria-label': t('settings.moveDown'), disabled: i === state.rooms.length - 1, onclick: move(1) }),
+    el('button', { type: 'button', class: 'icon ghost', 'aria-label': t('settings.deleteRoom'), title: t('settings.deleteRoom'), onclick: del }, binIcon()));
 
   const lights = chosenPicker({
-    title: 'Luci', help: HOLD_HELP, addLabel: '+ Aggiungi luce',
+    title: t('settings.lights'), help: t('settings.holdHelp'), addLabel: t('settings.addLight'),
     base: () => ofDomains(['light', 'switch']), get: () => room.lights,
     add: (id) => { room.lights = [...room.lights, id]; }, remove: (id) => { room.lights = room.lights.filter((x) => x !== id); },
     extra: holdInput,
   });
 
-  const cover = el('select', { 'aria-label': 'Tapparella' });
-  cover.append(el('option', { value: '', text: '— nessuna —' }));
+  const cover = el('select', { 'aria-label': t('settings.cover') });
+  cover.append(el('option', { value: '', text: t('settings.noneCover') }));
   for (const it of itemsFor(ofDomains(['cover']), room.covers)) {
-    cover.append(el('option', { value: it.entity_id, text: it.missing ? `${it.entity_id} (non trovato)` : `${it.name} — ${it.entity_id}` }));
+    cover.append(el('option', { value: it.entity_id, text: it.missing ? t('settings.notFound', { id: it.entity_id }) : `${it.name} — ${it.entity_id}` }));
   }
   cover.value = room.covers[0] ?? '';
   cover.onchange = () => { state.rooms[i] = setCover(state.rooms[i], cover.value || null); renderRoomEditor(); refresh(); };
 
-  // Off script: runs instead of a plain "spegni" (lights that must go off in order). Blank = none.
-  const off = el('select', { 'aria-label': 'Spegni con' });
-  off.append(el('option', { value: '', text: '— spegni le luci —' }));
+  // Off script: runs instead of a plain turn-off (lights that must go off in order). Blank = none.
+  const off = el('select', { 'aria-label': t('settings.offWith') });
+  off.append(el('option', { value: '', text: t('settings.offPlain') }));
   for (const it of itemsFor(ofDomains(['script']), room.offScript ? [room.offScript] : [])) {
-    off.append(el('option', { value: it.entity_id, text: it.missing ? `${it.entity_id} (non trovato)` : `${it.name} — ${it.entity_id}` }));
+    off.append(el('option', { value: it.entity_id, text: it.missing ? t('settings.notFound', { id: it.entity_id }) : `${it.name} — ${it.entity_id}` }));
   }
   off.value = room.offScript ?? '';
   off.onchange = () => { room.offScript = off.value || null; refresh(); };
 
   const climate = el('div', { class: 'pair' },
-    el('label', { class: 'stack' }, 'Sensore temperatura', sensorSelect(el('select'), 'temperature', room.temperature, (v) => { room.temperature = v; })),
-    el('label', { class: 'stack' }, 'Sensore umidità', sensorSelect(el('select'), 'humidity', room.humidity, (v) => { room.humidity = v; })));
+    el('label', { class: 'stack' }, t('settings.tempSensor'), sensorSelect(el('select'), 'temperature', room.temperature, (v) => { room.temperature = v; })),
+    el('label', { class: 'stack' }, t('settings.humSensor'), sensorSelect(el('select'), 'humidity', room.humidity, (v) => { room.humidity = v; })));
 
   box.replaceChildren(head, lights,
-    el('div', { class: 'pair' }, el('label', { class: 'stack' }, 'Tapparella', cover),
-      el('label', { class: 'stack' }, 'Spegni con', off,
-        el('span', { class: 'help', text: 'Uno script che spegne la stanza nell’ordine giusto. Usato anche da “Spegni tutto”.' }))),
+    el('div', { class: 'pair' }, el('label', { class: 'stack' }, t('settings.cover'), cover),
+      el('label', { class: 'stack' }, t('settings.offWith'), off,
+        el('span', { class: 'help', text: t('settings.offHelp') }))),
     scenesBlock(i), climate);
 }
 
@@ -302,7 +305,7 @@ function drawRoomEditor() {
 
 function renderSubMeters() {
   $('subMeters').replaceChildren(chosenPicker({
-    title: 'Chi consuma in casa', max: MAX_SUBMETERS,
+    title: t('energia.whoUses'), max: MAX_SUBMETERS,
     base: () => subMeterCandidates(sensors.power ?? [], state.energy),
     get: () => state.energy.subMeters,
     add: (id) => { state.energy.subMeters = [...state.energy.subMeters, id]; },
@@ -334,22 +337,22 @@ function kelvinTint(k) {
 }
 
 function presetTile(group, item, i) {
-  const what = group === 'whites' ? 'bianco' : 'colore';
-  const name = el('input', { type: 'text', value: item.name, maxLength: 24, placeholder: 'Nome', 'aria-label': `Nome ${what} ${i + 1}` });
+  const kind = group === 'whites' ? 'white' : 'colour';
+  const name = el('input', { type: 'text', value: item.name, maxLength: 24, placeholder: t('settings.name'), 'aria-label': t(`settings.${kind}NameN`, { n: i + 1 }) });
   name.addEventListener('input', () => { state.presets = renamePreset(state.presets, group, i, name.value); refresh(); });
   let swatch;
   let value = null;
   if (group === 'whites') {
     swatch = el('span', { class: 'sw', 'aria-hidden': 'true' });
     swatch.style.background = kelvinTint(item.kelvin);
-    const k = el('input', { type: 'number', min: 1500, max: 6500, step: 100, value: item.kelvin, inputMode: 'numeric', 'aria-label': `Temperatura colore ${i + 1} (K)` });
+    const k = el('input', { type: 'number', min: 1500, max: 6500, step: 100, value: item.kelvin, inputMode: 'numeric', 'aria-label': t('settings.kelvinN', { n: i + 1 }) });
     k.addEventListener('input', () => { state.presets = setPresetValue(state.presets, group, i, numberOf(k)); swatch.style.background = kelvinTint(numberOf(k)); refresh(); });
     value = el('label', { class: 'kelvin' }, k, ' K');
   } else {
-    swatch = el('input', { type: 'color', value: item.rgb.toLowerCase(), 'aria-label': `Colore ${i + 1}` });
+    swatch = el('input', { type: 'color', value: item.rgb.toLowerCase(), 'aria-label': t('settings.label.colourN', { n: i + 1 }) });
     swatch.addEventListener('input', () => { state.presets = setPresetValue(state.presets, group, i, swatch.value.toUpperCase()); refresh(); });
   }
-  const del = el('button', { type: 'button', class: 'icon ghost', text: '×', 'aria-label': `Elimina ${what} ${i + 1}`, onclick: () => { state.presets = removePreset(state.presets, group, i); renderPresets(); refresh(); } });
+  const del = el('button', { type: 'button', class: 'icon ghost', text: '×', 'aria-label': t(`settings.delete_${kind}N`, { n: i + 1 }), onclick: () => { state.presets = removePreset(state.presets, group, i); renderPresets(); refresh(); } });
   return el('div', { class: `tile ${group}` }, swatch, name, value, del);
 }
 
@@ -360,12 +363,15 @@ function renderPresets() {
   const full = !canAddPreset(state.presets);
   $('add-white').disabled = full;
   $('add-color').disabled = full;
-  $('preset-count').textContent = `${presetCount(state.presets)} di ${MAX_PRESETS}.`;
+  $('preset-count').textContent = t('settings.presetCount', { count: presetCount(state.presets), max: MAX_PRESETS });
 }
 
 const numberOf = (input) => (input.value.trim() === '' ? NaN : Number(input.value));
 
 function renderPanel() {
+  const lang = $('language');
+  lang.replaceChildren(...languages.map((l) => el('option', { value: l.code, text: l.name })));
+  lang.value = state.language;
   for (const [sec, key] of UI_NUMBERS) $(`${sec}-${key}`).value = Number.isFinite(state[sec][key]) ? String(state[sec][key]) : '';
   $('ui-showRain').checked = state.ui.showRain;
 }
@@ -376,14 +382,14 @@ function renderAll() {
   fillSelect($('arriveScript'), 'script', state.arriveScript, (v) => { state.arriveScript = v; });
   fillSelect($('residentiGroup'), 'group', state.residentiGroup, (v) => { state.residentiGroup = v; });
   $('automations').replaceChildren(chosenPicker({
-    title: 'Automazioni presenza',
+    title: t('settings.presenceAutomations'),
     base: () => ofDomains(['automation']), get: () => state.presenceAutomations,
     add: (id) => { state.presenceAutomations = [...state.presenceAutomations, id]; },
     remove: (id) => { state.presenceAutomations = state.presenceAutomations.filter((x) => x !== id); },
   }));
   $('residenti').replaceChildren(...(residenti.length
     ? residenti.map((r) => el('li', {}, r.name, ' ', el('span', { class: 'state', text: `(${r.state})` })))
-    : [el('li', { class: 'state', text: 'Nessun residente nel gruppo' })]));
+    : [el('li', { class: 'state', text: t('settings.noResidents') })]));
   $('tabletIp').value = state.tabletIp ?? '';
   renderOutside();
   renderEnergy();
@@ -403,11 +409,14 @@ function refresh() {
   renderRoomList();
 }
 
-function showErrors(list, title = 'Impossibile salvare:') {
+// Errors are { code, params } (from validateState or the server) or plain text.
+const errorLine = (e) => (typeof e === 'string' ? e : String(e?.code).startsWith('client.') ? errorText(e) : renderErrors([e]));
+
+function showErrors(list, title = t('settings.cantSave')) {
   const box = $('errors');
   box.replaceChildren();
   if (!list.length) { box.hidden = true; return; }
-  box.append(el('strong', { text: title }), el('ul', {}, ...list.map((t) => el('li', { text: t }))));
+  box.append(el('strong', { text: title }), el('ul', {}, ...list.map((e) => el('li', { text: errorLine(e) }))));
   box.hidden = false;
   window.scrollTo(0, 0);
 }
@@ -434,18 +443,30 @@ async function save() {
     const r = await fetch('/api/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(buildPayload(state)) });
     const body = await r.json().catch(() => ({}));
     if (r.ok) {
+      // A new language: reload this page in it (nothing is unsaved now). Panels reload on their own.
+      if (body.config?.language && body.config.language !== loadedLanguage) { location.reload(); return; }
       showErrors([]);
       showConfigNotice(null);
       load(body.config);
       $('saved').hidden = false;
     } else {
-      showErrors(body.errors ?? [`Errore ${r.status}`]);
+      showErrors(body.errors ?? [t('settings.httpError', { status: r.status })]);
     }
   } catch (e) {
-    showErrors([`Server non raggiungibile: ${e.message}`]);
+    showErrors([t('settings.unreachable', { reason: e.message })]);
   } finally {
     btn.disabled = false;
   }
+}
+
+// Loads the texts of `code` and fills the static markup with them.
+async function useLanguage(code) {
+  // A failed download: retry once, then English; texts never show as raw keys if either arrives.
+  if (!(await loadLanguage(code)) && !(await loadLanguage(code)) && code !== 'en') await loadLanguage('en');
+  loadedLanguage = code;
+  document.documentElement.lang = code;
+  document.title = t('settings.pageTitle');
+  applyTexts(document);
 }
 
 async function init() {
@@ -458,7 +479,9 @@ async function init() {
     DOMAINS.forEach((d, i) => { entities[d] = lists[i]; });
     SENSOR_CLASSES.forEach((c, i) => { sensors[c] = lists[DOMAINS.length + i]; });
     residenti = settings.residenti;
-    $('footer').textContent = `Versione ${settings.version}`;
+    languages = Array.isArray(settings.languages) ? settings.languages : [];
+    await useLanguage(settings.config?.language || 'en');
+    $('footer').textContent = t('settings.version', { version: settings.version });
     if (settings.haUrl) {
       const a = $('ha-link');
       a.href = `${settings.haUrl.replace(/\/$/, '')}/config/helpers`;
@@ -470,7 +493,8 @@ async function init() {
     load(settings.config);
     showConfigNotice(settings.configError);
   } catch (e) {
-    $('loading').textContent = `Impossibile caricare le impostazioni: ${e.message}`;
+    if (!activeTranslator()) await useLanguage('en');
+    $('loading').textContent = t('settings.loadFailed', { reason: e.message });
   }
 }
 
@@ -493,6 +517,7 @@ $('tabletIp').addEventListener('input', (e) => { state.tabletIp = e.target.value
 $('outside-label').addEventListener('input', (e) => { state.outside.label = e.target.value; refresh(); });
 for (const [sec, key] of UI_NUMBERS) $(`${sec}-${key}`).addEventListener('input', (e) => { state[sec][key] = numberOf(e.target); refresh(); });
 $('ui-showRain').addEventListener('change', (e) => { state.ui.showRain = e.target.checked; refresh(); });
+$('language').addEventListener('change', (e) => { state.language = e.target.value; refresh(); });
 $('save').addEventListener('click', save);
 window.addEventListener('beforeunload', (e) => {
   if (state && dirty()) { e.preventDefault(); e.returnValue = ''; }

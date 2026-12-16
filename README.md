@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/casa.png" alt="The Casa page: the opossum at home, the Esco di casa button and eight room cards" width="860">
+  <img src="docs/images/casa.png" alt="The Home page: the opossum at home, the I'm leaving button and eight room cards" width="860">
 </p>
 
 ---
@@ -33,22 +33,22 @@ A Lovelace dashboard on a wall tablet works, but it's a general tool doing a spe
 - **One tap:** to leave or arrive, with a few seconds to change your mind.
 - **No token on the tablet:** the tablet only shows a page. A small backend on your server holds the Home Assistant token.
 
-The interface is in **Italian** (it was built for an Italian home). Every label lives in plain JavaScript and HTML, so translating it is a find-and-replace.
+The interface speaks **English and Italian**, chosen in Settings. Every text lives in one JSON file per language, so adding yours means copying `en.json` and translating it: see [Add a language](docs/guide.md#add-a-language).
 
 ## What's on the wall
 
 |  |  |
 |---|---|
-| <img src="docs/images/energia.png" alt="Energia page"> | <img src="docs/images/clima.png" alt="Clima page"> |
-| **Energia**: power at the meter against your contract limit, colour-coded as you get close; today vs. the same weekday's average, hour by hour; who's using it. | **Clima**: every room's temperature and humidity, the outside values, and 24 hours of history you can scrub with a finger. |
+| <img src="docs/images/energia.png" alt="Energy page"> | <img src="docs/images/clima.png" alt="Climate page"> |
+| **Energy**: power at the meter against your contract limit, colour-coded as you get close; today vs. the same weekday's average, hour by hour; who's using it. | **Climate**: every room's temperature and humidity, the outside values, and 24 hours of history you can scrub with a finger. |
 | <img src="docs/images/regola.png" alt="Room sheet with scenes and sliders"> | <img src="docs/images/settings-desktop.png" alt="Settings on a computer"> |
-| **Regola**: per-room scenes (any HA script or scene), brightness, white and colour presets, one light at a time or all together. | **Settings**: from a PC or phone, never from the tablet. Rooms, lights, scenes, sensors, energy, presence. |
+| **Adjust lights**: per-room scenes (any HA script or scene), brightness, white and colour presets, one light at a time or all together. | **Settings**: from a PC or phone, never from the tablet. Rooms, lights, scenes, sensors, energy, presence. |
 
-**The Casa page**
+**The Home page**
 
-- **Presence-aware button.** "Esco di casa" when you're home, "Sono a casa" when you're not. Each runs a Home Assistant script you choose.
-- **Undo window.** Leaving, arriving, "close all shutters" and "all lights off" wait a few seconds (10 by default), with an *Annulla* bar on every screen.
-- **Guests mode.** "Ho ospiti" pauses your presence automations, and the house scene lights up. Several residents? Each one gets a chip showing home or away.
+- **Presence-aware button.** "I'm leaving" when you're home, "I'm home" when you're not. Each runs a Home Assistant script you choose.
+- **Undo window.** Leaving, arriving, "close all shutters" and "all lights off" wait a few seconds (10 by default), with an *Undo* bar on every screen.
+- **Guests mode.** "Guests over" pauses your presence automations, and the house scene lights up. Several residents? Each one gets a chip showing home or away.
 - **Rooms that know their order.** A room can turn *on* through a scene and turn *off* through a script. That's useful for smart bulbs behind a wall switch, which must go dark before the switch cuts their power.
 - **Honest state.** Taps are optimistic, but they revert with *“Non ha risposto. Riprova.”* if HA doesn't confirm in time. A per-light wait hides flaky on/off flicker.
 - **Back to Casa by itself.** After a minute it returns home, with a soft outline that fills up while it counts down.
@@ -97,17 +97,17 @@ Images are tagged `latest`, `X.Y` and `X.Y.Z` for every [release](https://github
 
 Then:
 
-1. Open `http://<server-ip>:8125/settings` from a PC and set up your rooms, scenes and sensors. Set the tablet's IP so the tablet can't open Settings.
+1. Open `http://<server-ip>:8125/settings` from a PC and set up your rooms, scenes and sensors. A new install starts empty, in English; pick your language under Panel. Set the tablet's IP so the tablet can't open Settings.
 2. On the tablet, point Fully Kiosk (or any kiosk browser) at `http://<server-ip>:8125/`. Use the IP, not a DNS name.
 
 **Home Assistant pieces.** These are optional; ready-made YAML is in [`deploy/ha/`](deploy/ha):
 
 | | |
 |---|---|
-| `script.esci` / `script.rientra` | what "Esco di casa" and "Sono a casa" do |
+| `script.esci` / `script.rientra` | what "I'm leaving" and "I'm home" do |
 | `group.residenti` | who counts as a resident, for the presence button and the chips |
-| your presence automations | the ones "Ho ospiti" pauses |
-| power and energy sensors with long-term statistics | the Energia page |
+| your presence automations | the ones "Guests over" pauses |
+| power and energy sensors with long-term statistics | the Energy page |
 
 For the full reference (every page, every setting, the Synology deploy script, the tablet hardening tools), see **[docs/guide.md](docs/guide.md)**.
 

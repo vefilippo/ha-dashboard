@@ -35,6 +35,9 @@ import {
   labelOnFill,
   labelInsetOnFill,
 } from '../solution/public/sheet-model.js';
+import { useLanguage } from './helpers/lang.js';
+
+useLanguage('it'); // these tests pin the Italian texts (tests/panel-english.test.js covers English)
 
 const PRESETS = {
   whites: [{ id: 'calda', name: 'Calda', kelvin: 2700 }, { id: 'naturale', name: 'Naturale', kelvin: 4000 }, { id: 'fredda', name: 'Fredda', kelvin: 6000 }],

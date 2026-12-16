@@ -96,7 +96,7 @@ test('manifest parses and its icons exist', () => {
 });
 
 test('brand SVGs and web icons are present and SVGs carry no <title>', () => {
-  for (const f of ['lockup-opossum-tana-small-on-dark.svg', 'scene-casetta-on-dark.svg', 'scene-casetta-ospiti-on-dark.svg', 'mascot-playing-dead-on-dark.svg', 'favicon.svg']) {
+  for (const f of ['lockup-opossum-tana-small-on-dark.svg', 'scene-casetta-on-dark.svg', 'scene-casetta-ospiti-on-dark.svg', 'mascot-playing-dead-on-dark.svg', 'mascot-waiting-on-dark.svg', 'favicon.svg']) {
     const svg = read(`img/${f}`);
     assert.ok(svg.includes('<svg'), f);
     assert.ok(!/<title/i.test(svg), `${f} has a <title>`);

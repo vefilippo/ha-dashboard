@@ -2,7 +2,13 @@
 
 ## Unreleased
 
-Next version: 0.2.0
+Next version: 0.3.0
+
+## 0.2.0 — 2026-12-16
+
+- Languages: the panel and Settings speak English or Italian, chosen in Settings → Pannello (saving reloads every open panel in the new language). Texts live in one JSON file per language (`solution/public/i18n/`), with a test that lists missing or mismatched texts; see "Add a language" in docs/guide.md. Numbers and dates follow the language. Settings files saved before this change have no language and stay Italian.
+- A new install starts empty and in English: no rooms, presence scripts, weather or sensors (the original house moved to `tools/sample-config.js`, used by the dev server and the tests). Weather, the presence scripts and the Residenti group are optional; Casa, Energia and Clima say what is not set up yet and where to set it. `DEV_EMPTY=1` starts the dev server that way.
+- Validation errors are codes (`{ code, params }`) the browser words in its language; the energy average's weekday travels as a number.
 - CI hardening: every GitHub Action is pinned to a commit (version in a comment), kept current by Dependabot.
 - Published image: every release tag publishes `ghcr.io/vefilippo/ha-dashboard` (amd64 and arm64; tags `X.Y.Z`, `X.Y`, `latest`); the README quick start runs it directly.
 

@@ -23,7 +23,11 @@ import {
   bulkOffLabel,
   findCover,
   presenceIntent,
+  casaEmptyModel,
 } from '../solution/public/casa-model.js';
+import { useLanguage } from './helpers/lang.js';
+
+useLanguage('it'); // these tests pin the Italian texts (tests/panel-english.test.js covers English)
 
 const cover = (state, position = null, entityId = 'cover.sala') => ({ entityId, state, position });
 const room = (over = {}) => ({
@@ -400,4 +404,21 @@ test('room tap entry: turning on a room with scenes waits SCENE_PENDING_MS (the 
 test('room tap entry: turning off a room with an off script waits SCENE_PENDING_MS too', () => {
   assert.equal(roomTapEntry(room({ on: true, onCount: 1, offScript: 'script.sala_spegni' }), true, 0).scene, true);
   assert.equal(roomTapEntry(room({ offScript: 'script.sala_spegni' }), false, 0).scene, false, 'turning on without scenes is a plain light call');
+});
+
+test('empty install: Casa says there are no rooms and where to add them', () => {
+  assert.equal(casaEmptyModel({ rooms: [{ name: 'A' }] }, 'http://192.168.1.10:8125'), null);
+  const e = casaEmptyModel({ rooms: [] }, 'http://192.168.1.10:8125');
+  assert.deepEqual(e, { title: 'Nessuna stanza, per ora.', line: 'Aggiungile nelle impostazioni, da un PC o da un telefono: http://192.168.1.10:8125/settings', art: 'waiting' });
+});
+
+test('presence unset (no Residenti group): neutral line, no button; a missing script hides its button', () => {
+  const m = presenceModel({ presence: 'unset', roomsOnCount: 0, coversOpenCount: 0 }, false, null);
+  assert.equal(m.line, 'Ciao.');
+  assert.equal(m.button, null);
+  const noLeave = presenceModel({ presence: 'leave', residentName: 'Marco', roomsOnCount: 0, coversOpenCount: 0, scripts: { leave: false, arrive: true } }, false, null);
+  assert.equal(noLeave.button, null);
+  assert.equal(noLeave.line, 'Sei a casa, Marco.');
+  const ok = presenceModel({ presence: 'leave', roomsOnCount: 0, coversOpenCount: 0, scripts: { leave: true, arrive: true } }, false, null);
+  assert.equal(ok.button.kind, 'leave');
 });

@@ -6,10 +6,17 @@ import {
   slugId, configToState, addPreset, removePreset, renamePreset, presetCount, canAddPreset, MAX_PRESETS,
   canAddRoom, MAX_ROOMS, canAddCover, MAX_COVERS_PER_ROOM, MAX_SUBMETERS, setPowerSensor, subMeterCandidates, sensorOptions, validateState, holdLights, MAX_HOLD_SECONDS,
   configErrorText, MAX_SCENES_PER_ROOM, MAX_SCENE_NAME, canAddScene, addScene, removeScene, moveScene, sceneOptions,
-  SECTIONS, parseRoute, routeHash, roomSummary, pickerMatches, pickerView, setCover, roomsWithErrors,
+  SECTIONS, parseRoute, routeHash, roomSummary, pickerMatches, pickerView, setCover, roomsWithErrors, errorText,
 } from '../solution/public/settings-model.js';
+import { sampleConfig } from '../tools/sample-config.js';
 import { defaultConfig } from '../solution/src/default-config.js';
 import * as server from '../solution/src/config.js';
+import { useLanguage } from './helpers/lang.js';
+
+useLanguage('it'); // these tests pin the Italian texts (tests/settings-english.test.js covers English)
+
+// validateState returns { code, params }; vs() words them as the page shows them (Italian here).
+const vs = (state) => validateState(state).map(errorText);
 const { withDefaults, validateConfig } = server;
 
 const rooms = () => [{ name: 'A', lights: [], covers: [] }, { name: 'B', lights: [], covers: [] }, { name: 'C', lights: [], covers: [] }];
@@ -48,7 +55,7 @@ test('sortChecked puts checked first then by name', () => {
 });
 
 test('buildPayload trims names, empty tabletIp -> null, keeps order', () => {
-  const state = configToState(defaultConfig());
+  const state = configToState(sampleConfig());
   Object.assign(state, {
     tabletIp: '  ', weather: 'weather.x', leaveScript: 'script.a', arriveScript: 'script.b', residentiGroup: 'group.r',
     presenceAutomations: ['automation.z'], rooms: [{ name: ' Sala ', lights: ['light.a'], covers: [], temperature: null, humidity: null }],
@@ -77,7 +84,7 @@ test('slugId: lowercase, accents stripped, [a-z0-9_] only, collapsed, unique wit
 });
 
 test('presets: add (default name, unique id) up to 12 total, remove, count', () => {
-  let p = configToState(defaultConfig()).presets;
+  let p = configToState(sampleConfig()).presets;
   assert.equal(presetCount(p), 9);
   p = addPreset(p, 'whites');
   assert.equal(p.whites.length, 4);
@@ -101,7 +108,7 @@ test('presets: add (default name, unique id) up to 12 total, remove, count', () 
 });
 
 test('renamePreset: id kept while the name is unchanged, re-slugged on rename, restored on rename back', () => {
-  let p = configToState(defaultConfig()).presets;
+  let p = configToState(sampleConfig()).presets;
   p = renamePreset(p, 'colors', 5, 'Rosso tenue ');
   assert.equal(p.colors[5].id, 'rosso', 'same name (trimmed) keeps the stored id');
   p = renamePreset(p, 'colors', 5, 'Corallo');
@@ -118,7 +125,7 @@ test('renamePreset: id kept while the name is unchanged, re-slugged on rename, r
 });
 
 test('rooms: at most 8 (R15); addRoom refuses a 9th; one cover per room', () => {
-  const rooms = configToState(defaultConfig()).rooms;
+  const rooms = configToState(sampleConfig()).rooms;
   assert.equal(MAX_ROOMS, 8);
   assert.equal(canAddRoom(rooms), false);
   assert.equal(addRoom(rooms).length, 8);
@@ -149,7 +156,7 @@ test('sensorOptions: "— nessuno —" first, HA sensors, a configured missing i
 });
 
 const filledConfig = () => {
-  const c = defaultConfig();
+  const c = sampleConfig();
   c.tabletIp = '192.168.1.50';
   c.rooms = c.rooms.slice(0, 6);
   c.rooms[0].temperature = 'sensor.t0';
@@ -164,7 +171,7 @@ const filledConfig = () => {
 };
 
 test('payload round-trip: default and filled config -> state -> payload deep-equals withDefaults(input)', () => {
-  for (const cfg of [defaultConfig(), filledConfig()]) {
+  for (const cfg of [sampleConfig(), filledConfig()]) {
     const input = withDefaults(cfg);
     assert.deepEqual(validateConfig(input), []);
     const payload = buildPayload(configToState(input));
@@ -174,10 +181,11 @@ test('payload round-trip: default and filled config -> state -> payload deep-equ
 });
 
 test('payload round-trip: legacy config without v2 sections gets the defaults', () => {
-  const legacy = defaultConfig();
+  const legacy = sampleConfig();
   for (const k of ['outside', 'energy', 'presets', 'ui', 'lightHold']) delete legacy[k];
   for (const r of legacy.rooms) { delete r.temperature; delete r.humidity; }
-  assert.deepEqual(buildPayload(configToState(withDefaults(legacy))), defaultConfig());
+  const d = defaultConfig();
+  assert.deepEqual(buildPayload(configToState(withDefaults(legacy))), { ...sampleConfig(), outside: d.outside, energy: d.energy, presets: d.presets, ui: d.ui, lightHold: d.lightHold });
 });
 
 test('buildPayload: trims label and preset names, empty select -> null, uppercase rgb, no helper fields', () => {
@@ -201,8 +209,8 @@ test('buildPayload: trims label and preset names, empty select -> null, uppercas
 
 test('validateState mirrors the server in Italian', () => {
   const ok = configToState(filledConfig());
-  assert.deepEqual(validateState(ok), []);
-  const bad = (fn) => { const s = configToState(filledConfig()); fn(s); return validateState(s); };
+  assert.deepEqual(vs(ok), []);
+  const bad = (fn) => { const s = configToState(filledConfig()); fn(s); return vs(s); };
   assert.ok(bad((s) => { s.outside.label = ' '; }).some((e) => /Fuori: scrivi il nome della città/.test(e)));
   assert.deepEqual(bad((s) => { s.outside = { temperature: '', humidity: null, label: '' }; }), []);
   assert.ok(bad((s) => { s.outside.label = 'x'.repeat(41); }).some((e) => /40/.test(e)));
@@ -232,9 +240,9 @@ test('limits match the server (config.js)', () => {
 
 test('limitKw: client and server agree', () => {
   for (const v of [0, 0.4, 0.5, 4.5, 4.55, 12.3, 30, 30.1, NaN]) {
-    const s = configToState(defaultConfig());
+    const s = configToState(sampleConfig());
     s.energy.limitKw = v;
-    const client = validateState(s).length === 0;
+    const client = vs(s).length === 0;
     const serverOk = validateConfig(buildPayload(s)).length === 0;
     assert.equal(client, serverOk, `limit ${v}`);
   }
@@ -243,10 +251,10 @@ test('limitKw: client and server agree', () => {
 test('configErrorText: null without an error; names message and backup (or a failed copy)', () => {
   assert.equal(configErrorText(null), null);
   assert.equal(configErrorText(undefined), null);
-  const t = configErrorText({ message: 'stanze: x', backup: '/data/config.json.invalid-20261215-090507' });
-  assert.match(t, /non è valida: stanze: x\./);
+  const t = configErrorText({ errors: [{ code: 'room.list', params: {} }], backup: '/data/config.json.invalid-20261215-090507' });
+  assert.match(t, /non è valida: rooms: deve essere un elenco\./);
   assert.match(t, /Copia di sicurezza: \/data\/config\.json\.invalid-20261215-090507\./);
-  assert.match(configErrorText({ message: 'm', backup: null }), /Copia di sicurezza: non riuscita\./);
+  assert.match(configErrorText({ errors: [], backup: null }), /Copia di sicurezza: non riuscita\./);
 });
 
 test('settings page: the config warning has its own element, separate from the save-errors box', () => {
@@ -273,7 +281,7 @@ test('lightHold: one row per room light, 0 and lights no longer in a room are no
   for (const v of [-1, 61, 2.5, NaN]) {
     const bad = configToState(filledConfig());
     bad.lightHold['light.switch_2_lightbulb'] = v;
-    assert.ok(validateState(bad).some((e) => /^Attesa "light\.switch_2_lightbulb": un numero intero da 0 a 60\.$/.test(e)), `value ${v}`);
+    assert.ok(vs(bad).some((e) => /^Attesa "light\.switch_2_lightbulb": un numero intero da 0 a 60\.$/.test(e)), `value ${v}`);
   }
 });
 
@@ -305,13 +313,13 @@ test('scenes: picker options are scripts and scenes, a blank first, an unknown i
 });
 
 test('scenes: payload trims names and round-trips; validateState checks entity, name, repeats, count', () => {
-  const c = defaultConfig();
+  const c = sampleConfig();
   c.rooms[1].scenes = [{ entity: 'script.sala_soft', name: 'Soft' }];
   const st = configToState(c);
   st.rooms[1].scenes[0].name = '  Soft  ';
   assert.deepEqual(buildPayload(st).rooms[1].scenes, [{ entity: 'script.sala_soft', name: 'Soft' }]);
   assert.deepEqual(validateConfig(withDefaults(buildPayload(st))), []);
-  const errs = (scenes) => { const s = configToState(defaultConfig()); s.rooms[1].scenes = scenes; return validateState(s); };
+  const errs = (scenes) => { const s = configToState(sampleConfig()); s.rooms[1].scenes = scenes; return vs(s); };
   assert.deepEqual(errs([{ entity: '', name: 'X' }]), ['Stanza "Sala": scena n. 1, scegli uno script o una scena.']);
   assert.deepEqual(errs([{ entity: 'script.a', name: ' ' }]), ['Stanza "Sala": scena "script.a", un nome da 1 a 14 caratteri.']);
   assert.deepEqual(errs([{ entity: 'script.a', name: 'x'.repeat(15) }]), ['Stanza "Sala": scena "script.a", un nome da 1 a 14 caratteri.']);
@@ -384,7 +392,7 @@ test('pickerView shows at most the limit and counts the rest', () => {
 });
 
 test('offScript: round-trips through state and payload; blank is left out', () => {
-  const c = defaultConfig();
+  const c = sampleConfig();
   c.rooms[1].offScript = 'script.sala_spegni';
   const s = configToState(c);
   assert.equal(s.rooms[1].offScript, 'script.sala_spegni');
@@ -392,4 +400,15 @@ test('offScript: round-trips through state and payload; blank is left out', () =
   assert.equal(buildPayload(s).rooms[1].offScript, 'script.sala_spegni');
   s.rooms[1].offScript = '';
   assert.ok(!('offScript' in buildPayload(s).rooms[1]));
+});
+
+test('validateState returns codes; room errors carry the room index and name', () => {
+  const st = configToState(sampleConfig());
+  st.rooms[1].name = '';
+  st.rooms[2].covers = ['cover.a', 'cover.b'];
+  assert.deepEqual(validateState(st), [
+    { code: 'client.roomName', params: { room: 1, name: '' } },
+    { code: 'client.roomCovers', params: { room: 2, name: 'Cucina' } },
+  ]);
+  assert.deepEqual(vs(st), ['Stanza 2: scrivi un nome.', 'Stanza "Cucina": al massimo una tapparella per stanza.']);
 });

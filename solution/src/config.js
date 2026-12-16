@@ -1,6 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { defaultConfig } from './default-config.js';
+import { renderErrors } from '../public/i18n.js';
+
+// Validation errors are { code, params }: the browser words them from the language files
+// ('errors.<code>'); logs and thrown errors word them in English (renderErrors with the server's English).
+const E = (code, params = {}) => ({ code, params });
+let english = null; // set by setServerEnglish(); without it errors render as their codes
+export function setServerEnglish(tr) {
+  english = tr;
+}
+const inEnglish = (errors) => renderErrors(errors, english ?? ((k) => k));
+const LANG_CODE = /^[a-z]{2}$/;
 
 const ENTITY_ID = /^[a-z_]+\.[a-z0-9_]+$/;
 const isEntity = (v, domain) => typeof v === 'string' && ENTITY_ID.test(v) && (!domain || v.startsWith(`${domain}.`));
@@ -8,8 +19,9 @@ const OCTET = '(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)';
 const IPV4 = new RegExp(`^${OCTET}(\\.${OCTET}){3}$`);
 const isStr = (v) => typeof v === 'string' && v.trim() !== '';
 
-// Required legacy keys are never invented: a file missing them is invalid, not silently defaulted.
-const NOT_FILLED = new Set(['weather', 'leaveScript', 'arriveScript', 'residentiGroup', 'rooms']);
+// rooms is never invented: a file without it is invalid, not silently emptied. language is filled by
+// the legacy rule in withDefaults (a file saved before languages existed is Italian).
+const NOT_FILLED = new Set(['rooms', 'language']);
 const isPlain = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
 function fillObject(target, defaults) {
@@ -23,6 +35,7 @@ export function withDefaults(cfg) {
   if (!isPlain(cfg)) return cfg;
   const out = structuredClone(cfg);
   const d = defaultConfig();
+  if (!('language' in out)) out.language = 'it';
   for (const [k, v] of Object.entries(d)) {
     if (NOT_FILLED.has(k)) continue;
     if (!(k in out)) out[k] = v;
@@ -58,143 +71,147 @@ export const validLimitKw = (v) =>
   typeof v === 'number' && Number.isFinite(v) && v >= 0.5 && v <= 30 && Math.abs(v * 10 - Math.round(v * 10)) < 1e-9;
 
 // rooms[].scenes: [{ entity: script.|scene., name }], first = default (tap on the room).
-function checkScenes(errors, scenes, rn) {
+function checkScenes(errors, scenes, rp) {
   if (scenes === undefined) return;
-  if (!Array.isArray(scenes)) { errors.push(`${rn}: scenes deve essere un elenco`); return; }
-  if (scenes.length > MAX_SCENES_PER_ROOM) errors.push(`${rn}: al massimo ${MAX_SCENES_PER_ROOM} scene per stanza (sono ${scenes.length})`);
+  if (!Array.isArray(scenes)) { errors.push(E('scene.list', rp)); return; }
+  if (scenes.length > MAX_SCENES_PER_ROOM) errors.push(E('scene.tooMany', { ...rp, max: MAX_SCENES_PER_ROOM, count: scenes.length }));
   const seen = new Set();
   for (const sc of scenes) {
     const id = isPlain(sc) ? sc.entity : sc;
     if (!isPlain(sc) || typeof id !== 'string' || !isEntity(id) || !/^(script|scene)\./.test(id)) {
-      errors.push(`${rn}: la scena "${id}" deve iniziare con script. o scene.`);
+      errors.push(E('scene.invalid', { ...rp, value: String(id) }));
       continue;
     }
-    if (seen.has(id)) errors.push(`${rn}: scena "${id}" ripetuta`);
+    if (seen.has(id)) errors.push(E('scene.repeated', { ...rp, value: id }));
     seen.add(id);
     const name = typeof sc.name === 'string' ? sc.name.trim() : '';
-    if (!name) errors.push(`${rn}: scena "${id}": scrivi un nome`);
-    else if (name.length > MAX_SCENE_NAME) errors.push(`${rn}: scena "${id}": nome lungo al massimo ${MAX_SCENE_NAME} caratteri`);
+    if (!name) errors.push(E('scene.nameRequired', { ...rp, value: id }));
+    else if (name.length > MAX_SCENE_NAME) errors.push(E('scene.nameTooLong', { ...rp, value: id, max: MAX_SCENE_NAME }));
   }
 }
 
-function checkSensor(errors, v, label) {
-  if (v != null && !isEntity(v, 'sensor')) errors.push(`${label}: vuoto oppure un'entità sensor.`);
+function checkSensor(errors, v, field, rp = null) {
+  if (v != null && !isEntity(v, 'sensor')) errors.push(rp ? E('room.sensorInvalid', { ...rp, field }) : E('sensor.invalid', { field }));
 }
 
 function validateV2(cfg, errors) {
   const o = cfg.outside;
-  if (!isPlain(o)) errors.push('outside: deve essere un oggetto');
+  if (!isPlain(o)) errors.push(E('config.notObject', { field: 'outside' }));
   else {
     checkSensor(errors, o.temperature, 'outside.temperature');
     checkSensor(errors, o.humidity, 'outside.humidity');
     const noSensors = o.temperature == null && o.humidity == null;
     if (typeof o.label !== 'string' || o.label.length > 40 || (!noSensors && o.label.trim() === '')) {
-      errors.push("outside.label: testo di al massimo 40 caratteri, obbligatorio quando c'è un sensore esterno");
+      errors.push(E('outside.label', { max: 40 }));
     }
   }
   const e = cfg.energy;
-  if (!isPlain(e)) errors.push('energy: deve essere un oggetto');
+  if (!isPlain(e)) errors.push(E('config.notObject', { field: 'energy' }));
   else {
     for (const k of ['totalPower', 'totalEnergy', 'garagePower', 'garageEnergy']) checkSensor(errors, e[k], `energy.${k}`);
-    if (!Array.isArray(e.subMeters) || !e.subMeters.every((id) => isEntity(id, 'sensor'))) errors.push("energy.subMeters: deve essere un elenco di entità sensor.");
+    if (!Array.isArray(e.subMeters) || !e.subMeters.every((id) => isEntity(id, 'sensor'))) errors.push(E('energy.subMetersList'));
     else {
-      if (e.subMeters.length > MAX_SUBMETERS) errors.push(`energy.subMeters: al massimo ${MAX_SUBMETERS} sotto-misuratori`);
-      if (new Set(e.subMeters).size !== e.subMeters.length) errors.push('energy.subMeters: un sensore è ripetuto');
+      if (e.subMeters.length > MAX_SUBMETERS) errors.push(E('energy.subMetersTooMany', { max: MAX_SUBMETERS }));
+      if (new Set(e.subMeters).size !== e.subMeters.length) errors.push(E('energy.subMetersRepeated'));
       for (const k of ['totalPower', 'garagePower']) {
-        if (e[k] != null && e.subMeters.includes(e[k])) errors.push(`energy.subMeters: non può contenere energy.${k}`);
+        if (e[k] != null && e.subMeters.includes(e[k])) errors.push(E('energy.subMetersContains', { field: `energy.${k}` }));
       }
     }
-    if (!validLimitKw(e.limitKw)) errors.push('energy.limitKw: un numero da 0,5 a 30 con al massimo un decimale');
-    if (!intIn(e.avgWeekdays, 1, 20)) errors.push('energy.avgWeekdays: un numero intero da 1 a 20');
+    if (!validLimitKw(e.limitKw)) errors.push(E('energy.limitKw'));
+    if (!intIn(e.avgWeekdays, 1, 20)) errors.push(E('energy.avgWeekdays'));
   }
   const u = cfg.ui;
-  if (!isPlain(u)) errors.push('ui: deve essere un oggetto');
+  if (!isPlain(u)) errors.push(E('config.notObject', { field: 'ui' }));
   else {
-    if (!intIn(u.undoSeconds, 3, 30)) errors.push('ui.undoSeconds: un numero intero da 3 a 30');
-    if (!intIn(u.homeAfterSeconds, 15, 300)) errors.push('ui.homeAfterSeconds: un numero intero da 15 a 300');
-    if (typeof u.showRain !== 'boolean') errors.push('ui.showRain: deve essere true o false');
+    if (!intIn(u.undoSeconds, 3, 30)) errors.push(E('ui.undoSeconds'));
+    if (!intIn(u.homeAfterSeconds, 15, 300)) errors.push(E('ui.homeAfterSeconds'));
+    if (typeof u.showRain !== 'boolean') errors.push(E('ui.showRain'));
   }
   const h = cfg.lightHold;
-  if (!isPlain(h)) errors.push('lightHold: deve essere un oggetto');
+  if (!isPlain(h)) errors.push(E('config.notObject', { field: 'lightHold' }));
   else {
     for (const [id, sec] of Object.entries(h)) {
-      if (!isEntity(id) || !/^(light|switch)\./.test(id)) errors.push(`lightHold: "${id}" deve iniziare con light. o switch.`);
-      if (!intIn(sec, 0, MAX_HOLD_SECONDS)) errors.push(`lightHold "${id}": un numero intero di secondi da 0 a ${MAX_HOLD_SECONDS}`);
+      if (!isEntity(id) || !/^(light|switch)\./.test(id)) errors.push(E('lightHold.entity', { value: id }));
+      if (!intIn(sec, 0, MAX_HOLD_SECONDS)) errors.push(E('lightHold.seconds', { value: id, max: MAX_HOLD_SECONDS }));
     }
   }
   const p = cfg.presets;
-  if (!isPlain(p)) { errors.push('presets: deve essere un oggetto'); return; }
+  if (!isPlain(p)) { errors.push(E('config.notObject', { field: 'presets' })); return; }
   const ids = new Set();
   let total = 0;
-  for (const [group, field, check, msg] of [
-    ['whites', 'kelvin', (v) => intIn(v, 1500, 6500), 'deve essere un numero intero da 1500 a 6500'],
-    ['colors', 'rgb', (v) => typeof v === 'string' && HEX.test(v), 'deve essere nel formato #rrggbb'],
+  for (const [group, field, check] of [
+    ['whites', 'kelvin', (v) => intIn(v, 1500, 6500)],
+    ['colors', 'rgb', (v) => typeof v === 'string' && HEX.test(v)],
   ]) {
-    if (!Array.isArray(p[group])) { errors.push(`presets.${group}: deve essere un elenco`); continue; }
+    if (!Array.isArray(p[group])) { errors.push(E('preset.list', { group })); continue; }
     p[group].forEach((it, i) => {
-      const l = `presets.${group}[${i}]`;
+      const l = { group, n: i + 1 };
       total += 1;
-      if (!isPlain(it)) { errors.push(`${l}: deve essere un oggetto`); return; }
-      if (typeof it.id !== 'string' || !PRESET_ID.test(it.id)) errors.push(`${l}: l'id può contenere solo a-z, 0-9 e _`);
-      else if (ids.has(it.id)) errors.push(`${l}: id ripetuto "${it.id}"`);
+      if (!isPlain(it)) { errors.push(E('preset.notObject', l)); return; }
+      if (typeof it.id !== 'string' || !PRESET_ID.test(it.id)) errors.push(E('preset.id', l));
+      else if (ids.has(it.id)) errors.push(E('preset.idRepeated', { ...l, value: it.id }));
       else ids.add(it.id);
-      if (!isStr(it.name) || it.name.length > 24) errors.push(`${l}: il nome deve avere da 1 a 24 caratteri`);
-      if (!check(it[field])) errors.push(`${l}: ${field} ${msg}`);
+      if (!isStr(it.name) || it.name.length > 24) errors.push(E('preset.name', { ...l, max: 24 }));
+      if (!check(it[field])) errors.push(E(`preset.${field}`, l));
     });
   }
-  if (total > MAX_PRESETS) errors.push(`presets: al massimo ${MAX_PRESETS} in tutto`);
+  if (total > MAX_PRESETS) errors.push(E('preset.tooMany', { max: MAX_PRESETS }));
 }
 
-export function validateConfig(cfg) {
+// languages: the available codes (the server passes them); without it any two-letter code passes.
+export function validateConfig(cfg, { languages } = {}) {
   const errors = [];
-  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return ['la configurazione deve essere un oggetto'];
-  for (const k of ['weather', 'leaveScript', 'arriveScript', 'residentiGroup']) {
-    if (!isStr(cfg[k])) errors.push(`${k}: obbligatorio`);
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return [E('config.notObject', { field: 'config' })];
+  if (cfg.language !== undefined) {
+    const ok = typeof cfg.language === 'string' && LANG_CODE.test(cfg.language) && (!Array.isArray(languages) || languages.includes(cfg.language));
+    if (!ok) errors.push(E('language.unknown', { value: String(cfg.language) }));
   }
+  // Optional (an empty install has none): null, or an entity of the right domain.
   for (const [k, d] of [['weather', 'weather'], ['leaveScript', 'script'], ['arriveScript', 'script'], ['residentiGroup', 'group']]) {
-    if (isStr(cfg[k]) && !isEntity(cfg[k], d)) errors.push(`${k}: deve essere un'entità ${d}. valida`);
+    if (cfg[k] != null && !isEntity(cfg[k], d)) errors.push(E('entity.domain', { field: k, domain: d }));
   }
   if (Array.isArray(cfg.presenceAutomations)) {
     for (const id of cfg.presenceAutomations) {
-      if (isStr(id) && !isEntity(id, 'automation')) errors.push(`presenceAutomations: "${id}" deve essere un'entità automation. valida`);
+      if (isStr(id) && !isEntity(id, 'automation')) errors.push(E('entity.domain', { field: 'presenceAutomations', domain: 'automation', value: id }));
     }
   }
-  if (cfg.tabletIp != null && !IPV4.test(String(cfg.tabletIp))) errors.push('tabletIp: vuoto oppure un indirizzo IPv4 come 192.168.1.50');
+  if (cfg.tabletIp != null && !IPV4.test(String(cfg.tabletIp))) errors.push(E('tabletIp.invalid'));
   if (cfg.presenceAutomations !== undefined && !(Array.isArray(cfg.presenceAutomations) && cfg.presenceAutomations.every(isStr))) {
-    errors.push('presenceAutomations: deve essere un elenco di entità');
+    errors.push(E('entity.list', { field: 'presenceAutomations' }));
   }
   if (!Array.isArray(cfg.rooms)) {
-    errors.push('rooms: deve essere un elenco');
+    errors.push(E('room.list'));
     return errors;
   }
-  if (cfg.rooms.length > MAX_ROOMS) errors.push(`rooms: al massimo ${MAX_ROOMS} stanze (sono ${cfg.rooms.length})`);
+  if (cfg.rooms.length > MAX_ROOMS) errors.push(E('room.tooMany', { max: MAX_ROOMS, count: cfg.rooms.length }));
   const seenNames = new Set();
   cfg.rooms.forEach((room, i) => {
-    const label = `stanza n. ${i + 1}`;
-    if (!room || typeof room !== 'object') { errors.push(`${label}: deve essere un oggetto`); return; }
-    if (!isStr(room.name)) errors.push(`${label}: il nome è obbligatorio`);
+    const at = { room: i, n: i + 1 };
+    if (!room || typeof room !== 'object') { errors.push(E('room.notObject', at)); return; }
+    if (!isStr(room.name)) errors.push(E('room.nameRequired', at));
     else {
       const key = room.name.trim().toLowerCase();
-      if (seenNames.has(key)) errors.push(`${label}: nome stanza ripetuto "${room.name}"`);
+      if (seenNames.has(key)) errors.push(E('room.nameRepeated', { ...at, name: room.name.trim() }));
       seenNames.add(key);
     }
-    const rn = isStr(room.name) ? `stanza "${room.name}"` : label;
-    checkSensor(errors, room.temperature ?? null, `${rn}: temperature`);
-    checkSensor(errors, room.humidity ?? null, `${rn}: humidity`);
-    if (room.lights !== undefined && !Array.isArray(room.lights)) { errors.push(`${rn}: lights deve essere un elenco`); }
-    if (room.covers !== undefined && !Array.isArray(room.covers)) { errors.push(`${rn}: covers deve essere un elenco`); }
+    // Room errors name the room: its name, or its number when it has none.
+    const rn = { ...at, name: isStr(room.name) ? room.name.trim() : String(i + 1) };
+    checkSensor(errors, room.temperature ?? null, 'temperature', rn);
+    checkSensor(errors, room.humidity ?? null, 'humidity', rn);
+    if (room.lights !== undefined && !Array.isArray(room.lights)) { errors.push(E('room.lightsList', rn)); }
+    if (room.covers !== undefined && !Array.isArray(room.covers)) { errors.push(E('room.coversList', rn)); }
     for (const id of Array.isArray(room.lights) ? room.lights : []) {
-      if (typeof id !== 'string' || !isEntity(id) || !/^(light|switch)\./.test(id)) errors.push(`${rn}: la luce "${id}" deve iniziare con light. o switch.`);
+      if (typeof id !== 'string' || !isEntity(id) || !/^(light|switch)\./.test(id)) errors.push(E('room.lightInvalid', { ...rn, value: String(id) }));
     }
     for (const id of Array.isArray(room.covers) ? room.covers : []) {
-      if (typeof id !== 'string' || !isEntity(id, 'cover')) errors.push(`${rn}: la tapparella "${id}" deve iniziare con cover.`);
+      if (typeof id !== 'string' || !isEntity(id, 'cover')) errors.push(E('room.coverInvalid', { ...rn, value: String(id) }));
     }
     if (Array.isArray(room.covers) && room.covers.length > MAX_COVERS_PER_ROOM) {
-      errors.push(`${rn}: al massimo una tapparella per stanza (sono ${room.covers.length})`);
+      errors.push(E('room.coversTooMany', { ...rn, max: MAX_COVERS_PER_ROOM, count: room.covers.length }));
     }
     checkScenes(errors, room.scenes, rn);
     if (room.offScript != null && (typeof room.offScript !== 'string' || !isEntity(room.offScript, 'script'))) {
-      errors.push(`${rn}: "Spegni con" deve essere uno script (script.) oppure vuoto`);
+      errors.push(E('room.offScriptInvalid', rn));
     }
   });
   validateV2(cfg, errors);
@@ -250,43 +267,62 @@ function salvageTabletIp(raw, text) {
   return m && IPV4.test(m[1]) ? m[1] : null;
 }
 
-// { config, error }: error is null, or { message, backup } when the file exists but cannot be used.
-// Then the defaults are returned, keeping a valid tabletIp from the raw file so the lock-out holds.
-export function loadConfigWithStatus(file, { now = new Date(), warn = console.warn } = {}) {
+// A usable language from the raw file (parsed, or by regex over text that is not JSON); null when none.
+function salvageLanguage(raw, text, languages) {
+  const ok = (v) => typeof v === 'string' && LANG_CODE.test(v) && (!Array.isArray(languages) || languages.includes(v));
+  if (raw !== undefined) return isPlain(raw) && ok(raw.language) ? raw.language : null;
+  const m = /"language"\s*:\s*"([^"]*)"/.exec(text);
+  return m && ok(m[1]) ? m[1] : null;
+}
+
+// { config, error }: error is null, or { errors: [{code, params}], backup } when the file exists but cannot
+// be used. Then the defaults are returned, keeping a valid tabletIp from the raw file so the lock-out holds,
+// and its language (else Italian: an existing file predates the language setting or was Italian).
+// languages: the available language codes (see validateConfig).
+export function loadConfigWithStatus(file, { now = new Date(), warn = console.warn, languages } = {}) {
   let text;
   try {
     text = fs.readFileSync(file, 'utf8');
   } catch (e) {
     warn(`config: cannot read ${file} (${e.code ?? e.message}); using defaults`);
-    const error = e.code === 'ENOENT' ? null : { message: `file non leggibile (${e.code ?? e.message})`, backup: null };
-    return { config: defaultConfig(), error };
+    if (e.code === 'ENOENT') return { config: defaultConfig(), error: null };
+    const config = defaultConfig();
+    config.language = 'it';
+    return { config, error: { errors: [E('config.unreadable', { reason: String(e.code ?? e.message) })], backup: null } };
   }
   let raw;
-  let message;
+  let errors;
   try {
     raw = JSON.parse(text);
     const cfg = withDefaults(raw);
-    const errors = validateConfig(cfg);
+    // A saved language this build no longer has (a contributed file removed): English, keeping the rest
+    // of the config. Only a save insists on an available language.
+    if (Array.isArray(languages) && typeof cfg?.language === 'string' && LANG_CODE.test(cfg.language) && !languages.includes(cfg.language)) {
+      warn(`config: language "${cfg.language}" is not available; using English`);
+      cfg.language = 'en';
+    }
+    errors = validateConfig(cfg, { languages });
     if (!errors.length) return { config: cfg, error: null };
-    message = errors.join('; ');
   } catch (e) {
-    message = `JSON non valido (${e.message})`;
+    raw = undefined;
+    errors = [E('config.invalidJson', { reason: e.message })];
   }
   const backup = backupInvalid(file, now);
   const config = defaultConfig();
   const ip = salvageTabletIp(raw, text);
   if (ip) config.tabletIp = ip;
-  warn(`config: cannot use ${file} (${message}); using defaults; backup: ${backup ?? 'copy failed'}`);
-  return { config, error: { message, backup } };
+  config.language = salvageLanguage(raw, text, languages) ?? 'it';
+  warn(`config: cannot use ${file} (${inEnglish(errors)}); using defaults; backup: ${backup ?? 'copy failed'}`);
+  return { config, error: { errors, backup } };
 }
 
 export function loadConfig(file, opts) {
   return loadConfigWithStatus(file, opts).config;
 }
 
-export function saveConfig(file, cfg) {
-  const errors = validateConfig(cfg);
-  if (errors.length) throw new Error(`Configurazione non valida: ${errors.join('; ')}`);
+export function saveConfig(file, cfg, { languages } = {}) {
+  const errors = validateConfig(cfg, { languages });
+  if (errors.length) throw Object.assign(new Error(`Invalid configuration: ${inEnglish(errors)}`), { errors });
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2) + '\n');

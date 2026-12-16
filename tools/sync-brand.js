@@ -17,6 +17,7 @@ const SVGS = [
   [tana, 'scene-casetta-on-dark.svg'],
   [tana, 'scene-casetta-ospiti-on-dark.svg'],
   [parent, 'mascot-playing-dead-on-dark.svg'],
+  [parent, 'mascot-waiting-on-dark.svg'],
   [web, 'favicon.svg'],
 ];
 const BINARIES = [

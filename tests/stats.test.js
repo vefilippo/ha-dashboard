@@ -7,7 +7,6 @@ import {
   hourlyChange,
   averageHourly,
   usualDelta,
-  weekdayName,
   createStatsPoller,
 } from '../solution/src/stats.js';
 
@@ -15,11 +14,6 @@ const D = (s) => new Date(s);
 const rows = (dayStartIso, vals, hourMs = 3600000) =>
   vals.map((v, i) => ({ start: D(dayStartIso).getTime() + i * hourMs, end: D(dayStartIso).getTime() + (i + 1) * hourMs, change: v }));
 
-test('weekdayName is Italian lowercase', () => {
-  assert.equal(weekdayName(D('2026-12-14T12:00:00+01:00')), 'lunedì');
-  assert.equal(weekdayName(D('2026-12-13T12:00:00+01:00')), 'domenica');
-  assert.equal(weekdayName(D('2026-12-16T12:00:00+01:00')), 'mercoledì');
-});
 
 test('localDayStart', () => {
   assert.equal(localDayStart(D('2026-12-14T22:40:00+01:00')).getTime(), D('2026-12-14T00:00:00+01:00').getTime());
@@ -114,7 +108,7 @@ test('energy payload from recorded shape', async () => {
   assert.equal(en.todayKwh, 12.34);
   assert.equal(en.monthKwh, 12.34);
   assert.equal(en.garageTodayKwh, 2);
-  assert.equal(en.weekday, 'lunedì');
+  assert.equal(en.weekday, 1, 'the weekday travels as a number (0 = Sunday); the panel words it');
   assert.equal(en.hour, NOW.getHours()); // local hour/day of the snapshot (the panel must not use its own clock)
   assert.equal(en.dayOfMonth, NOW.getDate());
   assert.equal(en.at, NOW.getTime()); // snapshot time: the panel dashes today's figures once its date moved on

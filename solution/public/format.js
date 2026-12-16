@@ -1,19 +1,21 @@
-// Pure formatting and copy helpers for the panel (no DOM). Copy is Italian, verbatim from the design.
+// Pure formatting and copy helpers for the panel (no DOM). Texts come from the active language
+// (i18n.js); numbers and dates follow its locale.
 // Must run on the Android 11 system WebView (Chromium ~90): only use APIs available there (see tests).
+
+import { t, fmtNumber, fmtDateTime } from './i18n.js';
 
 const MINUS = '−';
 const DASH = '—';
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
-// Fixed decimals, Italian comma, real minus sign, never "−0".
+// Fixed decimals with the language's decimal mark, a real minus sign, never "−0", no grouping.
 function num(v, digits) {
-  const s = Math.abs(v).toFixed(digits);
-  const zero = Number(s) === 0;
-  return `${v < 0 && !zero ? MINUS : ''}${s.replace('.', ',')}`;
+  const zero = Number(Math.abs(v).toFixed(digits)) === 0;
+  return `${v < 0 && !zero ? MINUS : ''}${fmtNumber(Math.abs(v), { decimals: digits })}`;
 }
 
-// A plain number with fixed decimals (Italian comma, real minus), "—" when missing.
+// A plain number with fixed decimals (the language's decimal mark, real minus), "—" when missing.
 export const fmtDec = (v, digits) => (isNum(v) ? num(v, digits) : DASH);
 export const fmtKw = (w) => (isNum(w) ? `${num(w / 1000, 1)} kW` : DASH);
 export const fmtW = (w) => (isNum(w) ? `${num(w, 0)} W` : DASH);
@@ -21,25 +23,21 @@ export const fmtKwh = (k) => (isNum(k) ? `${num(k, 1)} kWh` : DASH);
 export const fmtTemp = (t) => (isNum(t) ? `${num(t, 1)}°` : DASH);
 export const fmtHum = (h) => (isNum(h) ? `${num(h, 0)}%` : DASH);
 
-const pad2 = (n) => String(n).padStart(2, '0');
-export const fmtClock = (d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+export const fmtClock = (d) => fmtDateTime(d, { hour: '2-digit', minute: '2-digit' });
+// "mercoledì 16 dicembre" / "Wednesday 16 December": the locale orders weekday, day and month.
+export const fmtDate = (d) => fmtDateTime(d, { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '');
 
-const WEEKDAYS = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
-const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre',
-  'ottobre', 'novembre', 'dicembre'];
-export const fmtDate = (d) => `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
-
-export const lastDataLine = (d) => `Ultimo dato: ${d ? fmtClock(d) : DASH}`;
+export const lastDataLine = (d) => t('panel.lastData', { time: d ? fmtClock(d) : DASH });
 
 // Header weather: today's min/max in whole degrees (forecast values), rain only if enabled and present.
 export function weatherLine(w, showRain) {
   if (!w) return '';
   const parts = [];
-  if (isNum(w.min)) parts.push(`min ${num(w.min, 0)}°`);
-  if (isNum(w.max)) parts.push(`max ${num(w.max, 0)}°`);
+  if (isNum(w.min)) parts.push(t('weather.min', { value: num(w.min, 0) }));
+  if (isNum(w.max)) parts.push(t('weather.max', { value: num(w.max, 0) }));
   if (showRain) {
-    if (isNum(w.rainPct)) parts.push(`pioggia ${num(w.rainPct, 0)}%`);
-    else if (isNum(w.precipMm) && w.precipMm > 0) parts.push(`pioggia ${num(w.precipMm, 1)} mm`);
+    if (isNum(w.rainPct)) parts.push(t('weather.rainPct', { value: num(w.rainPct, 0) }));
+    else if (isNum(w.precipMm) && w.precipMm > 0) parts.push(t('weather.rainMm', { value: num(w.precipMm, 1) }));
   }
   return parts.join(' · ');
 }
@@ -50,13 +48,12 @@ const count = (v) => (isNum(v) && v > 0 ? Math.round(v) : 0);
 export function countsLine(view) {
   const rooms = count(view?.roomsOnCount);
   const covers = count(view?.coversOpenCount);
-  if (!rooms && !covers) return 'Tutto spento';
-  const a = !rooms ? 'Luci spente' : rooms === 1 ? '1 stanza accesa' : `${rooms} stanze accese`;
-  const b = !covers ? 'tapparelle chiuse' : covers === 1 ? '1 tapparella aperta' : `${covers} tapparelle aperte`;
+  if (!rooms && !covers) return t('counts.allOff');
+  const a = !rooms ? t('counts.lightsOff') : t('counts.roomsOn', { count: rooms });
+  const b = !covers ? t('counts.coversClosed') : t('counts.coversOpen', { count: covers });
   return `${a} · ${b}`;
 }
 
-const UNKNOWN = { line: "Non so chi c'è in casa.", sub: 'Controlla il gruppo Residenti nelle impostazioni.', button: null };
 
 // Presence copy for Casa. Guests (automations off) override line and sub only; the button follows
 // presence. "unknown" keeps its own copy even with guests (it is the actionable message).
@@ -65,21 +62,25 @@ export function presenceCopy(view) {
   let out;
   if (p === 'leave') {
     out = {
-      line: view.residentName ? `Sei a casa, ${view.residentName}.` : 'Sei a casa.',
+      line: view.residentName ? t('presence.homeName', { name: view.residentName }) : t('presence.home'),
       sub: countsLine(view),
-      button: { label: 'Esco di casa', kind: 'leave' },
+      button: { label: t('presence.leaveButton'), kind: 'leave' },
     };
   } else if (p === 'arrive') {
-    out = { line: 'Eccoti a casa.', sub: countsLine(view), button: { label: 'Sono a casa', kind: 'arrive' } };
+    out = { line: t('presence.welcome'), sub: countsLine(view), button: { label: t('presence.arriveButton'), kind: 'arrive' } };
+  } else if (p === 'unset') {
+    out = { line: t('presence.unset'), sub: countsLine(view), button: null };
   } else if (p === 'others') {
     const n = isNum(view.homeCount) && view.homeCount >= 2 ? num(view.homeCount, 0) : null;
-    out = { line: n ? `In casa siete in ${n}.` : "In casa c'è qualcun altro.", sub: 'Se esci, luci e tapparelle restano come sono.', button: null };
+    out = { line: n ? t('presence.othersCount', { count: n }) : t('presence.others'), sub: t('presence.othersSub'), button: null };
   } else {
-    return { ...UNKNOWN };
+    return { line: t('presence.unknown'), sub: t('presence.unknownSub'), button: null };
   }
+  // A button whose script is not configured is not shown (older views carry no scripts: keep it).
+  if (out.button && view.scripts && !view.scripts[out.button.kind]) out.button = null;
   if (view.automationsOn === false) {
     // The guests box under the button says "Automazioni di presenza in pausa".
-    out.line = 'Ci sono ospiti.';
+    out.line = t('presence.guests');
     out.sub = countsLine(view);
   }
   return out;
@@ -88,26 +89,26 @@ export function presenceCopy(view) {
 export function roomStateText(room) {
   const on = room?.onCount || 0;
   const total = room?.lightCount || 0;
-  if (!on) return 'Spenta';
-  if (on < total) return `${on} di ${total} accese`;
-  return isNum(room.brightness) ? `Accesa · ${num(room.brightness, 0)}%` : 'Accesa';
+  if (!on) return t('room.off');
+  if (on < total) return t('room.someOn', { on, total });
+  return isNum(room.brightness) ? t('room.onPct', { pct: num(room.brightness, 0) }) : t('room.on');
 }
 
-const COVER_WORDS = { open: 'aperta', closed: 'chiusa', partial: 'a metà', opening: 'si apre…', closing: 'si chiude…' };
+const COVER_STATES = new Set(['open', 'closed', 'partial', 'opening', 'closing']);
 export function coverWord(cover) {
   const s = cover?.state;
-  return typeof s === 'string' && Object.prototype.hasOwnProperty.call(COVER_WORDS, s) ? COVER_WORDS[s] : DASH;
+  return COVER_STATES.has(s) ? t(`cover.${s}`) : DASH;
 }
 
 export function undoText(meta, secondsLeft) {
   const s = Math.max(0, Math.ceil(isNum(secondsLeft) ? secondsLeft : 0));
   switch (meta?.kind) {
-    case 'leave': return `Esco: tra ${s} s spengo e chiudo.`;
-    case 'arrive': return `Rientro: tra ${s} s apro.`;
-    case 'lights_off': return 'Luci spente.';
+    case 'leave': return t('undo.leave', { s });
+    case 'arrive': return t('undo.arrive', { s });
+    case 'lights_off': return t('undo.lightsOff');
     case 'covers':
-      if (meta.action === 'open') return `Apro le tapparelle tra ${s} s.`;
-      if (meta.action === 'close') return `Chiudo le tapparelle tra ${s} s.`;
+      if (meta.action === 'open') return t('undo.coversOpen', { s });
+      if (meta.action === 'close') return t('undo.coversClose', { s });
       return '';
     default: return '';
   }
@@ -124,12 +125,12 @@ export function meterCopy(energy) {
   const l = kwOk ? kwNum(energy.limitW) : '';
   switch (energy.tier) {
     case 'watch':
-      return { message: isNum(energy.pct) ? `Occhio: sei al ${num(energy.pct, 0)}%.` : DASH, tier: 'watch' };
+      return { message: isNum(energy.pct) ? t('meter.watch', { pct: num(energy.pct, 0) }) : DASH, tier: 'watch' };
     case 'near':
-      return { message: kwOk ? `Sei a ${x} kW su ${l}. Aspetta prima di accendere altro.` : DASH, tier: 'near' };
+      return { message: kwOk ? t('meter.near', { x, l }) : DASH, tier: 'near' };
     case 'over':
-      return { message: kwOk ? `Oltre il limite: ${x} kW su ${l}. Spegni qualcosa.` : DASH, tier: 'over' };
-    default: return { message: 'Tutto tranquillo.', tier: 'calm' };
+      return { message: kwOk ? t('meter.over', { x, l }) : DASH, tier: 'over' };
+    default: return { message: t('meter.calm'), tier: 'calm' };
   }
 }
 
@@ -137,7 +138,7 @@ export function meterCopy(energy) {
 export function casaStrip(view) {
   const e = view?.energy;
   if (!usable(e) || !isNum(e.meterW) || !isNum(e.limitW)) return null;
-  if (e.tier === 'near') return { message: `Sei a ${kwNum(e.meterW)} kW su ${kwNum(e.limitW)}.`, tier: 'near' };
+  if (e.tier === 'near') return { message: t('meter.strip', { x: kwNum(e.meterW), l: kwNum(e.limitW) }), tier: 'near' };
   if (e.tier === 'over') return meterCopy(e);
   return null;
 }

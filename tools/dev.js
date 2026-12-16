@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startFakeHa, FAKE_SENSORS, FAKE_SCENES } from './fake-ha.js';
-import { defaultConfig } from '../solution/src/default-config.js';
+import { sampleConfig } from './sample-config.js';
 import { saveConfig } from '../solution/src/config.js';
 import { HaClient } from '../solution/src/ha-client.js';
 import { createApp } from '../solution/src/server.js';
@@ -20,7 +20,7 @@ const fake = await startFakeHa({ port: Number(process.env.FAKE_HA_PORT ?? 0), si
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ingresso-dev-'));
 // Dev config: energy, room climate and outside climate point at the fake sensors.
 function devConfig() {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const climateRooms = process.env.DEV_CLIMATE_ROOMS ? process.env.DEV_CLIMATE_ROOMS.split(',').map((n) => n.trim()) : null;
   for (const room of cfg.rooms) if (!climateRooms || climateRooms.includes(room.name)) Object.assign(room, FAKE_SENSORS.room(room.name));
   cfg.rooms.find((r) => r.name === 'Sala').scenes = FAKE_SCENES.map((sc) => ({ ...sc }));
@@ -35,7 +35,8 @@ function devConfig() {
   return cfg;
 }
 const configPath = path.join(tmpDir, 'config.json');
-saveConfig(configPath, devConfig());
+// DEV_EMPTY=1: no config file, like a new install (empty, English) to see the "not set up" states.
+if (process.env.DEV_EMPTY !== '1') saveConfig(configPath, devConfig());
 // DEV_INVALID_CONFIG=1: break the saved file to see the settings page's "configurazione non valida" notice.
 if (process.env.DEV_INVALID_CONFIG === '1') fs.writeFileSync(configPath, JSON.stringify({ ...devConfig(), ui: { undoSeconds: 99 } }));
 const haUrl = `http://127.0.0.1:${fake.port}`;
