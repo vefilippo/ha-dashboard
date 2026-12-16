@@ -122,7 +122,7 @@ export function createApp({
   }
 
   function currentView() {
-    const summary = summarizeWeather(cache.get(config.weather), lastForecast);
+    const summary = config.weather ? summarizeWeather(cache.get(config.weather), lastForecast) : null; // none configured: no weather
     const view = buildView(config, states(), summary);
     sceneMemory.apply(view.rooms);
     return view;
@@ -156,6 +156,8 @@ export function createApp({
   function startWeather() {
     weather?.stop();
     lastForecast = null;
+    weather = null;
+    if (!config.weather) return; // an empty install has no weather entity: nothing to poll
     weather = startWeatherPolling(ha, config.weather, (forecast) => {
       lastForecast = forecast;
       broadcastView();

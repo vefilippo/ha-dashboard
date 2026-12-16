@@ -889,3 +889,13 @@ test('languages: the foreign-host 403 is in the configured language', async () =
   assert.equal(r.status, 403);
   assert.match(r.b, /Host not allowed: open the panel by its IP address \(e\.g\. http:\/\/192\.168\.1\.10:8125\/\)/);
 });
+
+test('empty install: no weather entity -> no forecast polling and no weather in the view', async () => {
+  await start({}, { weather: null });
+  const ws = await connectWs();
+  const v = (await ws.next((x) => x.type === 'view')).view;
+  assert.equal(v.weather, null);
+  await wait(50);
+  assert.ok(!ha.calls.some((c) => c.domain === 'weather'), 'no get_forecasts call');
+  ws.close();
+});

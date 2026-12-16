@@ -12,7 +12,9 @@ import { bulb, shutter, sliders, drop, bolt, chevronRight, arrowUp, arrowDown } 
 import {
   addPending, reconcile, dropForIntent, nextDeadline, cardModel, guestsModel, guestsIntent, presenceModel,
   bulkOffLabel, roomKey, coverKey, GUESTS_KEY, presenceIntent, sceneArt, residentsModel, roomTapEntry,
+  casaEmptyModel,
 } from './casa-model.js';
+import { emptyHtml, showEmpty } from './empty-state.js';
 import { t } from './i18n.js';
 const SHUTTER_ICON = { open: 'open', half: 'half', closed: 'closed', moving: 'moving' };
 
@@ -70,7 +72,7 @@ export function createCasaPage({ goPage, toast }) {
       `<div class="guests"><button class="g-on" type="button" aria-pressed="false">${esc(t('guests.button'))}</button>` +
       `<div class="g-box" role="group" aria-label="${esc(t('guests.title'))}" hidden><div class="g-txt"><b>${esc(t('guests.title'))}</b>` +
       `<small>${esc(t('guests.paused'))}</small></div><button class="g-end" type="button">${esc(t('guests.end'))}</button></div></div></div>` +
-      '<div class="casa-right"><div class="grid"></div><div class="bulk">' +
+      `<div class="casa-right">${emptyHtml({ art: false })}<div class="grid"></div><div class="bulk">` +
       '<button type="button" data-bulk="off"></button>' +
       `<button type="button" data-bulk="open">${arrowUp(22)}<span>${esc(t('casa.openAll'))}</span></button>` +
       `<button type="button" data-bulk="close">${arrowDown(22)}<span>${esc(t('casa.closeAll'))}</span></button>` +
@@ -78,6 +80,7 @@ export function createCasaPage({ goPage, toast }) {
 
     const q = (sel, root = section) => root.querySelector(sel);
     els = {
+      empty: q('.empty-state'), bulk: q('.bulk'),
       artCasa: q('.art-casa'), artOspiti: q('.art-ospiti'), artDead: q('.art-dead'), line: q('.casa-line'), sub: q('.casa-sub'),
       res: q('.casa-res'), strip: q('.estrip'), stripText: q('.estrip-text'), big: q('.big'),
       guests: q('.guests'), gOn: q('.g-on'), gBox: q('.g-box'),
@@ -198,6 +201,11 @@ export function createCasaPage({ goPage, toast }) {
 
   function draw(store) {
     const view = store.view;
+    // No rooms (an empty install): the "not set up" block replaces the grid and the bulk buttons.
+    const empty = casaEmptyModel(view, location.origin);
+    showEmpty(els.empty, empty);
+    els.grid.hidden = Boolean(empty);
+    els.bulk.hidden = Boolean(empty);
     const offline = store.offline;
 
     const p = presenceModel(view, offline, store.lastDataAt);

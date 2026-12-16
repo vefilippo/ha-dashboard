@@ -4,7 +4,8 @@
 // The two columns sit in a stretching grid, so the wide card's bottom meets the list card's.
 // Must run on the Android 11 system WebView (Chromium ~90).
 
-import { meterModel, figuresModel, chartModel, layoutChart, listModel } from './energia-model.js';
+import { meterModel, figuresModel, chartModel, layoutChart, listModel, energiaEmpty } from './energia-model.js';
+import { emptyHtml, showEmpty } from './empty-state.js';
 import { t, applyTexts } from './i18n.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -28,6 +29,7 @@ function svgEl(tag, attrs, parent) {
 const px = (v) => Math.round(v * 10) / 10;
 
 const PAGE_HTML =
+  emptyHtml() +
   '<div class="en-col">' +
   '<div class="ecard meter calm">' +
   '<div class="mrow"><span data-i18n="energia.meterNow"></span><span class="mu num m-pct"></span></div>' +
@@ -186,6 +188,11 @@ export function createEnergiaPage() {
 
   function render(store) {
     if (!els) build();
+    // Nothing set up (an empty install): only the "not set up" block.
+    const empty = energiaEmpty(store.view);
+    showEmpty(page.root.querySelector('.empty-state'), empty ? { title: t('energia.emptyTitle'), line: t('energia.emptyLine') } : null);
+    for (const c of page.root.querySelectorAll('.en-col, .elist-card')) c.hidden = empty;
+    if (empty) return;
     const energy = store.view ? store.view.energy : null;
     renderMeter(energy);
     renderFigures(store.energy, energy);

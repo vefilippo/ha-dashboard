@@ -173,6 +173,8 @@ function buildRoom(room, statesById, presets) {
 }
 
 function presenceOf(config, statesById) {
+  // No Residenti group configured (an empty install): presence cannot be known.
+  if (!config.residentiGroup) return { presence: 'unset', homeCount: 0, residentName: null, residents: [] };
   const group = statesById[config.residentiGroup];
   const members = isAvailable(group) ? group.attributes?.entity_id : null;
   if (!Array.isArray(members)) return { presence: 'unknown', homeCount: 0, residentName: null, residents: [] };
@@ -245,6 +247,13 @@ export function buildView(config, statesById, weatherSummary) {
     automationsOn,
     automationsConfigured,
     energy: buildEnergy(config, statesById),
+    // What is set up at all: Energia and Clima show a "not set up yet" state when nothing is.
+    setup: {
+      energy: Boolean(['totalPower', 'totalEnergy', 'garagePower', 'garageEnergy'].some((k) => config.energy?.[k]) || config.energy?.subMeters?.length),
+      climate: Boolean(config.outside?.temperature || config.outside?.humidity || config.rooms.some((r) => r.temperature || r.humidity)),
+    },
+    // Which presence buttons have a script: a button without one is not shown.
+    scripts: { leave: Boolean(config.leaveScript), arrive: Boolean(config.arriveScript) },
     outside: buildOutside(config, statesById),
     weather: weatherSummary ?? null,
     ui: config.ui,

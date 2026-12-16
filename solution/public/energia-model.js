@@ -217,3 +217,6 @@ export function listModel(energy) {
   const dead = subs.filter((r) => r.w === null);
   return live.concat(dead, [row('altro', t('energia.other'), energy.altroW, true)]).map(({ w, ...r }) => r);
 }
+
+// No energy sensor configured at all (an empty install): the page shows its "not set up" state.
+export const energiaEmpty = (view) => Boolean(view && view.setup && view.setup.energy === false);

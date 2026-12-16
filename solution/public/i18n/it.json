@@ -329,5 +329,12 @@
   "settings.httpError": "Errore {status}",
   "settings.unreachable": "Server non raggiungibile: {reason}",
   "settings.version": "Versione {version}",
-  "settings.loadFailed": "Impossibile caricare le impostazioni: {reason}"
+  "settings.loadFailed": "Impossibile caricare le impostazioni: {reason}",
+  "presence.unset": "Ciao.",
+  "casa.emptyTitle": "Nessuna stanza, per ora.",
+  "casa.emptyLine": "Aggiungile nelle impostazioni, da un PC o da un telefono: {url}",
+  "energia.emptyTitle": "Energia non ancora impostata.",
+  "energia.emptyLine": "Scegli i sensori di potenza e di energia in Impostazioni → Energia: qui vedrai il contatore, oggi e chi consuma.",
+  "clima.emptyTitle": "Nessun sensore di clima, per ora.",
+  "clima.emptyLine": "Scegli i sensori di temperatura e umidità delle stanze in Impostazioni → Stanze: qui vedrai le ultime 24 ore."
 }

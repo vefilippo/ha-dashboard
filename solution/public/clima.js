@@ -8,10 +8,11 @@
 
 import {
   xDomain, chipsModel, toggleHidden, visibleSeries, layoutChart, sampleTimes, nearestTime,
-  tooltipModel, placeTooltip, resolutionMs, revealIfAllHidden,
+  tooltipModel, placeTooltip, resolutionMs, revealIfAllHidden, climaEmpty,
 } from './clima-model.js';
 import { drop, check } from './icons.js';
 import { t, applyTexts } from './i18n.js';
+import { emptyHtml, showEmpty } from './empty-state.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const CURSOR_HIDE_MS = 4000;
@@ -43,6 +44,7 @@ function sync(g, n, tag, attrs = {}) {
 }
 
 const PAGE_HTML =
+  emptyHtml() +
   '<div class="cl-strip"></div>' +
   '<div class="ecard cl-card">' +
   '<div class="cl-head"><h2 class="disp cl-title" data-i18n="clima.last24"></h2>' +
@@ -329,6 +331,11 @@ export function createClimaPage() {
   function render(s) {
     store = s;
     if (!els) build();
+    // Nothing set up (an empty install): only the "not set up" block.
+    const empty = climaEmpty(s.view);
+    showEmpty(page.root.querySelector('.empty-state'), empty ? { title: t('clima.emptyTitle'), line: t('clima.emptyLine') } : null);
+    for (const c of page.root.querySelectorAll('.cl-strip, .cl-card')) c.hidden = empty;
+    if (empty) return;
     // Off screen or offline: no cursor (it would pause the idle timer of another page).
     if (cursorT !== null && page.section && page.section.getAttribute('aria-hidden') === 'true') hideCursor();
     draw();

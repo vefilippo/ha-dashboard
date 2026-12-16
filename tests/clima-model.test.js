@@ -20,6 +20,7 @@ import {
   placeTooltip,
   layoutChart,
   tooltipModel,
+  climaEmpty,
 } from '../solution/public/clima-model.js';
 import { useLanguage } from './helpers/lang.js';
 
@@ -413,4 +414,10 @@ test('clima page reconciles hidden rooms on every draw and clears cl-nope on ani
   assert.match(draw, /hidden = revealIfAllHidden\(hidden, plottedNames\(/);
   assert.ok(draw.indexOf('revealIfAllHidden') < draw.indexOf('renderChips()'));
   assert.match(js, /addEventListener\('animationend'[\s\S]{0,160}classList\.remove\('cl-nope'\)/);
+});
+
+test('empty install: climaEmpty only when no climate sensor is configured', () => {
+  assert.equal(climaEmpty({ setup: { energy: true, climate: false } }), true);
+  assert.equal(climaEmpty({ setup: { energy: false, climate: true } }), false);
+  assert.equal(climaEmpty(null), false);
 });

@@ -35,7 +35,8 @@ function devConfig() {
   return cfg;
 }
 const configPath = path.join(tmpDir, 'config.json');
-saveConfig(configPath, devConfig());
+// DEV_EMPTY=1: no config file, like a new install (empty, English) to see the "not set up" states.
+if (process.env.DEV_EMPTY !== '1') saveConfig(configPath, devConfig());
 // DEV_INVALID_CONFIG=1: break the saved file to see the settings page's "configurazione non valida" notice.
 if (process.env.DEV_INVALID_CONFIG === '1') fs.writeFileSync(configPath, JSON.stringify({ ...devConfig(), ui: { undoSeconds: 99 } }));
 const haUrl = `http://127.0.0.1:${fake.port}`;

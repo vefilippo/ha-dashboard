@@ -298,3 +298,6 @@ export function layoutChart({ series, mode, x0, x1, resMs }, W, H) {
   out.xLabels.push({ x: plot.r, y: H - 6, text: t('chart.now'), anchor: 'end', now: true });
   return out;
 }
+
+// No temperature or humidity sensor configured at all: the page shows its "not set up" state.
+export const climaEmpty = (view) => Boolean(view && view.setup && view.setup.climate === false);
