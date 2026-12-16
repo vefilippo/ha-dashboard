@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startFakeHa, FAKE_SENSORS, FAKE_SCENES } from './fake-ha.js';
-import { defaultConfig } from '../solution/src/default-config.js';
+import { sampleConfig } from './sample-config.js';
 import { saveConfig } from '../solution/src/config.js';
 import { HaClient } from '../solution/src/ha-client.js';
 import { createApp } from '../solution/src/server.js';
@@ -20,7 +20,7 @@ const fake = await startFakeHa({ port: Number(process.env.FAKE_HA_PORT ?? 0), si
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ingresso-dev-'));
 // Dev config: energy, room climate and outside climate point at the fake sensors.
 function devConfig() {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   const climateRooms = process.env.DEV_CLIMATE_ROOMS ? process.env.DEV_CLIMATE_ROOMS.split(',').map((n) => n.trim()) : null;
   for (const room of cfg.rooms) if (!climateRooms || climateRooms.includes(room.name)) Object.assign(room, FAKE_SENSORS.room(room.name));
   cfg.rooms.find((r) => r.name === 'Sala').scenes = FAKE_SCENES.map((sc) => ({ ...sc }));

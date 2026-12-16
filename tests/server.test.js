@@ -7,7 +7,7 @@ import path from 'node:path';
 import http from 'node:http';
 import WebSocket from 'ws';
 import { createApp, lockPath } from '../solution/src/server.js';
-import { defaultConfig } from '../solution/src/default-config.js';
+import { sampleConfig } from '../tools/sample-config.js';
 
 const silent = { log() {}, warn() {}, error() {}, info() {} };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -46,7 +46,7 @@ const baseStates = () => [
 let dir, publicDir, configPath, ha, app, base, port;
 
 async function start(opts = {}, cfgPatch = {}) {
-  fs.writeFileSync(configPath, JSON.stringify({ ...defaultConfig(), ...cfgPatch }));
+  fs.writeFileSync(configPath, JSON.stringify({ ...sampleConfig(), ...cfgPatch }));
   ha = new FakeHa();
   ha.states = baseStates();
   app = createApp({ configPath, ha, publicDir, logger: silent, heartbeatMs: 50, weatherEveryMs: 3600000, undoUnitMs: UNIT, version: '1.2.3', haUrl: 'http://ha.local:8123', ...opts });
@@ -139,7 +139,7 @@ test('healthz: 200 connected with version, 503 when down', async () => {
 });
 
 test('healthz: lastEventAgeS null before any event', async () => {
-  fs.writeFileSync(configPath, JSON.stringify(defaultConfig()));
+  fs.writeFileSync(configPath, JSON.stringify(sampleConfig()));
   ha = new FakeHa();
   ha.isConnected = false;
   app = createApp({ configPath, ha, publicDir, logger: silent });
@@ -160,7 +160,7 @@ test('GET /api/settings returns config, residenti, version; no token', async () 
   const j = JSON.parse(text);
   assert.equal(j.version, '1.2.3');
   assert.equal(j.haUrl, 'http://ha.local:8123');
-  assert.equal(j.config.weather, defaultConfig().weather);
+  assert.equal(j.config.weather, sampleConfig().weather);
   assert.deepEqual(j.residenti, [
     { entity_id: 'person.a', name: 'Alice', state: 'home' },
     { entity_id: 'person.b', name: 'Bob', state: 'not_home' },
@@ -174,7 +174,7 @@ test('tablet IP gets 403 on settings, api/settings (GET+PUT), api/entities', asy
   assert.equal((await get('/settings.html')).status, 403);
   assert.equal((await get('/api/settings')).status, 403);
   assert.equal((await get('/api/entities?domain=light')).status, 403);
-  const put = await fetch(base + '/api/settings', { method: 'PUT', headers: JSON_H, body: JSON.stringify(defaultConfig()) });
+  const put = await fetch(base + '/api/settings', { method: 'PUT', headers: JSON_H, body: JSON.stringify(sampleConfig()) });
   assert.equal(put.status, 403);
   assert.equal((await get('/')).status, 200);
   assert.equal((await get('/healthz')).status, 200);
@@ -209,7 +209,7 @@ test('PUT invalid -> 400 with errors; config unchanged', async () => {
   const r = await fetch(base + '/api/settings', { method: 'PUT', headers: JSON_H, body: JSON.stringify({ rooms: 'x' }) });
   assert.equal(r.status, 400);
   assert.ok((await r.json()).errors.length > 0);
-  assert.deepEqual(JSON.parse(fs.readFileSync(configPath, 'utf8')), defaultConfig());
+  assert.deepEqual(JSON.parse(fs.readFileSync(configPath, 'utf8')), sampleConfig());
   const bad = await fetch(base + '/api/settings', { method: 'PUT', headers: JSON_H, body: '{not json' });
   assert.equal(bad.status, 400);
   assert.deepEqual((await bad.json()).errors, ['il contenuto deve essere JSON valido']);
@@ -229,7 +229,7 @@ test('PUT valid saves, broadcasts new view to ws clients', async () => {
   const ws = await connectWs();
   const first = await ws.next((m) => m.type === 'view');
   assert.equal(first.view.rooms.length, 8);
-  const cfg = { ...defaultConfig(), rooms: [{ name: 'Solo', lights: ['light.zeta'], covers: [] }] };
+  const cfg = { ...sampleConfig(), rooms: [{ name: 'Solo', lights: ['light.zeta'], covers: [] }] };
   const r = await fetch(base + '/api/settings', { method: 'PUT', headers: JSON_H, body: JSON.stringify(cfg) });
   assert.equal(r.status, 200);
   assert.deepEqual((await r.json()).config.rooms, cfg.rooms.map((x) => ({ ...x, scenes: [], temperature: null, humidity: null })));
@@ -241,13 +241,13 @@ test('PUT valid saves, broadcasts new view to ws clients', async () => {
 
 test('PUT old-shape config (no v2 sections) is accepted and defaulted', async () => {
   await start();
-  const old = defaultConfig();
+  const old = sampleConfig();
   delete old.outside; delete old.energy; delete old.presets; delete old.ui;
   for (const r of old.rooms) { delete r.temperature; delete r.humidity; }
   const r = await fetch(base + '/api/settings', { method: 'PUT', headers: JSON_H, body: JSON.stringify(old) });
   assert.equal(r.status, 200);
-  assert.deepEqual((await r.json()).config, defaultConfig());
-  assert.deepEqual(JSON.parse(fs.readFileSync(configPath, 'utf8')), defaultConfig());
+  assert.deepEqual((await r.json()).config, sampleConfig());
+  assert.deepEqual(JSON.parse(fs.readFileSync(configPath, 'utf8')), sampleConfig());
 });
 
 test('GET /api/entities filters by domain, sorted by name; bogus -> 400', async () => {
@@ -419,7 +419,7 @@ test('Host guard: rejected Host explains to open the panel by IP', async () => {
 
 test('PUT: foreign Origin -> 403, non-JSON content type -> 415', async () => {
   await start();
-  const body = JSON.stringify(defaultConfig());
+  const body = JSON.stringify(sampleConfig());
   let r = await fetch(base + '/api/settings', { method: 'PUT', headers: { ...JSON_H, origin: 'http://evil.example.com' }, body });
   assert.equal(r.status, 403);
   r = await fetch(base + '/api/settings', { method: 'PUT', headers: { 'content-type': 'text/plain' }, body });
@@ -430,7 +430,7 @@ test('PUT: foreign Origin -> 403, non-JSON content type -> 415', async () => {
 });
 
 test('failed getStates: haConnected false and healthz 503 until retry succeeds', async () => {
-  fs.writeFileSync(configPath, JSON.stringify(defaultConfig()));
+  fs.writeFileSync(configPath, JSON.stringify(sampleConfig()));
   ha = new FakeHa();
   ha.states = baseStates();
   let n = 0;
@@ -527,7 +527,7 @@ test('ws: all_lights_off acts at once; undo_cancel turns on exactly the lights t
   const off = svc(ha.calls);
   assert.equal(off.length, 1);
   assert.equal(off[0].service, 'turn_off');
-  assert.equal(off[0].target.entity_id.length, defaultConfig().rooms.flatMap((r) => r.lights).length);
+  assert.equal(off[0].target.entity_id.length, sampleConfig().rooms.flatMap((r) => r.lights).length);
   ws.send(JSON.stringify({ type: 'undo_cancel', key: 'lights_off' }));
   await ws.next((x) => x.type === 'undo' && x.items.length === 0);
   await wait(30);
@@ -555,14 +555,14 @@ test('ws: all_covers close is deferred under covers_close', async () => {
 });
 
 test('settings PUT changes the undo duration for the next action and refreshes stats', async () => {
-  await start({}, { ui: { ...defaultConfig().ui, undoSeconds: 30 } });
+  await start({}, { ui: { ...sampleConfig().ui, undoSeconds: 30 } });
   const ws = await connectReady();
   let t0 = Date.now();
   intent(ws, { type: 'presence_button' });
   let u = await ws.next((x) => x.type === 'undo' && x.items.length === 1);
   assert.ok(u.items[0].expiresAt - t0 >= 30 * UNIT, '30 units');
   const before = ha.wsCommands.length;
-  const cfg = { ...defaultConfig(), ui: { ...defaultConfig().ui, undoSeconds: 3 }, energy: { ...defaultConfig().energy, totalEnergy: 'sensor.energia' } };
+  const cfg = { ...sampleConfig(), ui: { ...sampleConfig().ui, undoSeconds: 3 }, energy: { ...sampleConfig().energy, totalEnergy: 'sensor.energia' } };
   const r = await fetch(base + '/api/settings', { method: 'PUT', headers: JSON_H, body: JSON.stringify(cfg) });
   assert.equal(r.status, 200);
   const v = await ws.next((x) => x.type === 'view' && x.view.ui?.undoSeconds === 3);
@@ -626,7 +626,7 @@ test('ws: a new client gets view, last energy, last climate and the current undo
 });
 
 test('stats: refreshed after every HA (re)connect refill, not before; energy broadcast', async () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   cfg.energy.totalEnergy = 'sensor.energia';
   fs.writeFileSync(configPath, JSON.stringify(cfg));
   ha = new FakeHa();
@@ -722,11 +722,11 @@ test('R23 (c): an invalid config file is reported by GET /api/settings until a g
   assert.match(j.configError.message, /rooms/);
   assert.ok(j.configError.backup.startsWith(`${configPath}.invalid-`));
   assert.ok(fs.existsSync(j.configError.backup));
-  assert.deepEqual(j.config, defaultConfig());
+  assert.deepEqual(j.config, sampleConfig());
   const bad = await fetch(base + '/api/settings', { method: 'PUT', headers: JSON_H, body: JSON.stringify({ rooms: 'x' }) });
   assert.equal(bad.status, 400);
   assert.notEqual((await (await get('/api/settings')).json()).configError, null, 'a failed save keeps the error');
-  const ok = await fetch(base + '/api/settings', { method: 'PUT', headers: JSON_H, body: JSON.stringify(defaultConfig()) });
+  const ok = await fetch(base + '/api/settings', { method: 'PUT', headers: JSON_H, body: JSON.stringify(sampleConfig()) });
   assert.equal(ok.status, 200);
   assert.equal((await (await get('/api/settings')).json()).configError, null);
 });
@@ -780,7 +780,7 @@ test('lightHold: a tap while a flap is held shows the latest HA state without a 
 
 test('scenes: tap on an off room runs its default scene, the run lights it, a panel light change clears it', async () => {
   const scenes = [{ entity: 'script.sala_soft', name: 'Soft' }];
-  const rooms = defaultConfig().rooms.map((r) => (r.name === 'Sala' ? { ...r, lights: ['light.alpha', 'light.zeta'], scenes } : r));
+  const rooms = sampleConfig().rooms.map((r) => (r.name === 'Sala' ? { ...r, lights: ['light.alpha', 'light.zeta'], scenes } : r));
   await start({}, { rooms });
   ha.states.push(st('script.sala_soft', 'off', { last_triggered: '2026-12-15T10:00:00Z' }));
   ha.emit('connected'); // HA already has the script: refill the cache
@@ -815,7 +815,7 @@ test('scenes: /api/entities lists scene entities', async () => {
 
 test('scenes: a scene run skips the per-light wait of the lights of its rooms', async () => {
   const scenes = [{ entity: 'script.sala_soft', name: 'Soft' }];
-  const rooms = defaultConfig().rooms.map((r) => (r.name === 'Sala' ? { ...r, lights: ['light.alpha'], scenes } : r));
+  const rooms = sampleConfig().rooms.map((r) => (r.name === 'Sala' ? { ...r, lights: ['light.alpha'], scenes } : r));
   await start({ holdUnitMs: 1000 }, { rooms, lightHold: { 'light.alpha': 30 } });
   const ws = await connectWs();
   await ws.next((x) => x.type === 'view');
@@ -827,7 +827,7 @@ test('scenes: a scene run skips the per-light wait of the lights of its rooms', 
 });
 
 test('offScript: turning a room off runs its off script and its lights skip the per-light wait', async () => {
-  const rooms = defaultConfig().rooms.map((r) => (r.name === 'Sala' ? { ...r, lights: ['light.alpha'], offScript: 'script.sala_spegni' } : r));
+  const rooms = sampleConfig().rooms.map((r) => (r.name === 'Sala' ? { ...r, lights: ['light.alpha'], offScript: 'script.sala_spegni' } : r));
   await start({ holdUnitMs: 1000 }, { rooms, lightHold: { 'light.alpha': 30 } });
   ha.states.push(st('light.alpha', 'on'));
   ha.emit('connected');

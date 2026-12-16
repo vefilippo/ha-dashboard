@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { loadConfig, loadConfigWithStatus, saveConfig, validateConfig, withDefaults } from '../solution/src/config.js';
 import { defaultConfig } from '../solution/src/default-config.js';
+import { sampleConfig } from '../tools/sample-config.js';
 
 function tmpDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'ingresso-cfg-'));
@@ -20,7 +21,7 @@ function quiet(fn) {
 test('missing file returns defaults and does not write', () => {
   const p = path.join(tmpDir(), 'config.json');
   const [cfg, warns] = quiet(() => loadConfig(p));
-  assert.deepEqual(cfg, defaultConfig());
+  assert.deepEqual(cfg, sampleConfig());
   assert.equal(warns.length, 1);
   assert.equal(fs.existsSync(p), false);
 });
@@ -29,25 +30,25 @@ test('corrupt JSON returns defaults', () => {
   const p = path.join(tmpDir(), 'config.json');
   fs.writeFileSync(p, '{not json');
   const [cfg, warns] = quiet(() => loadConfig(p));
-  assert.deepEqual(cfg, defaultConfig());
+  assert.deepEqual(cfg, sampleConfig());
   assert.equal(warns.length, 1);
 });
 
 test('defaults are a deep copy and valid', () => {
-  const a = defaultConfig();
+  const a = sampleConfig();
   a.rooms[0].name = 'X';
-  assert.notEqual(defaultConfig().rooms[0].name, 'X');
-  assert.deepEqual(validateConfig(defaultConfig()), []);
-  assert.equal(defaultConfig().tabletIp, null);
-  assert.equal(defaultConfig().weather, 'weather.forecast_home');
-  const studio = defaultConfig().rooms.find((r) => r.name === 'Studio');
+  assert.notEqual(sampleConfig().rooms[0].name, 'X');
+  assert.deepEqual(validateConfig(sampleConfig()), []);
+  assert.equal(sampleConfig().tabletIp, null);
+  assert.equal(sampleConfig().weather, 'weather.forecast_home');
+  const studio = sampleConfig().rooms.find((r) => r.name === 'Studio');
   assert.deepEqual(studio.lights, ['light.scrivania']);
-  assert.equal(defaultConfig().rooms.length, 8);
+  assert.equal(sampleConfig().rooms.length, 8);
 });
 
 test('save then load round-trips and creates parent dir', () => {
   const p = path.join(tmpDir(), 'sub', 'dir', 'config.json');
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   cfg.tabletIp = '192.168.1.50';
   saveConfig(p, cfg);
   assert.deepEqual(loadConfig(p), cfg);
@@ -56,14 +57,14 @@ test('save then load round-trips and creates parent dir', () => {
 
 test('saveConfig rejects invalid config with error list', () => {
   const p = path.join(tmpDir(), 'config.json');
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   cfg.rooms[0].name = '';
   assert.throws(() => saveConfig(p, cfg), /Configurazione non valida: .*nome/);
   assert.equal(fs.existsSync(p), false);
 });
 
 test('validateConfig flags bad rooms, lights, covers, missing fields', () => {
-  const cfg = defaultConfig();
+  const cfg = sampleConfig();
   cfg.rooms = [
     { name: '  ', lights: [], covers: [] },
     { name: 'A', lights: ['sensor.x'], covers: [] },
@@ -75,7 +76,7 @@ test('validateConfig flags bad rooms, lights, covers, missing fields', () => {
   assert.match(errs[1], /sensor\.x/);
   assert.match(errs[2], /light\.nope/);
   for (const k of ['weather', 'leaveScript', 'arriveScript', 'residentiGroup']) {
-    const c = defaultConfig();
+    const c = sampleConfig();
     delete c[k];
     assert.ok(validateConfig(c).some((e) => e.includes(k)), k);
   }
@@ -84,15 +85,15 @@ test('validateConfig flags bad rooms, lights, covers, missing fields', () => {
 test('valid JSON with invalid shape falls back to defaults with one warn', () => {
   const bad = [
     'null', '[]', '{}',
-    JSON.stringify((() => { const c = defaultConfig(); delete c.rooms; return c; })()),
-    JSON.stringify((() => { const c = defaultConfig(); c.rooms[0].lights = 'light.x'; return c; })()),
-    JSON.stringify((() => { const c = defaultConfig(); c.rooms[0].covers = {}; return c; })()),
+    JSON.stringify((() => { const c = sampleConfig(); delete c.rooms; return c; })()),
+    JSON.stringify((() => { const c = sampleConfig(); c.rooms[0].lights = 'light.x'; return c; })()),
+    JSON.stringify((() => { const c = sampleConfig(); c.rooms[0].covers = {}; return c; })()),
   ];
   for (const txt of bad) {
     const p = path.join(tmpDir(), 'config.json');
     fs.writeFileSync(p, txt);
     const [cfg, warns] = quiet(() => loadConfig(p));
-    assert.deepEqual(cfg, defaultConfig(), txt);
+    assert.deepEqual(cfg, sampleConfig(), txt);
     assert.equal(warns.length, 1, txt);
   }
   for (const v of [null, [], {}, 'x']) assert.ok(validateConfig(v).length > 0);
@@ -104,24 +105,24 @@ test('validate: entity domains are restricted and ids well-formed', () => {
     ['residentiGroup', 'person.x'], ['weather', 'weather.Bad-Id'],
   ];
   for (const [k, v] of cases) {
-    const c = defaultConfig();
+    const c = sampleConfig();
     c[k] = v;
     assert.ok(validateConfig(c).some((e) => e.includes(k)), `${k}=${v}`);
   }
-  let c = defaultConfig();
+  let c = sampleConfig();
   c.presenceAutomations = ['script.x'];
   assert.ok(validateConfig(c).some((e) => e.includes('presenceAutomations')));
-  c = defaultConfig();
+  c = sampleConfig();
   c.rooms[0].lights = ['light.a b'];
   assert.ok(validateConfig(c).length > 0);
-  c = defaultConfig();
+  c = sampleConfig();
   c.rooms[0].covers = ['cover.x/../y'];
   assert.ok(validateConfig(c).length > 0);
-  assert.deepEqual(validateConfig(defaultConfig()), []);
+  assert.deepEqual(validateConfig(sampleConfig()), []);
 });
 
 test('validateConfig checks tabletIp is null or an IPv4 dotted quad', () => {
-  const ok = (ip) => { const c = defaultConfig(); c.tabletIp = ip; return validateConfig(c); };
+  const ok = (ip) => { const c = sampleConfig(); c.tabletIp = ip; return validateConfig(c); };
   assert.deepEqual(ok(null), []);
   assert.deepEqual(ok('192.168.1.50'), []);
   assert.deepEqual(ok('10.0.0.0'), []);
@@ -131,7 +132,7 @@ test('validateConfig checks tabletIp is null or an IPv4 dotted quad', () => {
 });
 
 test('defaults carry config v2 sections', () => {
-  const d = defaultConfig();
+  const d = sampleConfig();
   assert.equal(d.rooms[0].temperature, null);
   assert.equal(d.rooms[0].humidity, null);
   assert.deepEqual(d.outside, { temperature: null, humidity: null, label: 'Roma' });
@@ -145,18 +146,18 @@ test('defaults carry config v2 sections', () => {
 });
 
 test('old-shape config loads with new sections defaulted', () => {
-  const old = defaultConfig();
+  const old = sampleConfig();
   delete old.outside; delete old.energy; delete old.presets; delete old.ui;
   for (const r of old.rooms) { delete r.temperature; delete r.humidity; }
   const p = path.join(tmpDir(), 'config.json');
   fs.writeFileSync(p, JSON.stringify(old));
   const [cfg, warns] = quiet(() => loadConfig(p));
   assert.equal(warns.length, 0);
-  assert.deepEqual(cfg, defaultConfig());
+  assert.deepEqual(cfg, sampleConfig());
 });
 
 test('withDefaults is pure, never overwrites present values, merges objects', () => {
-  const src = { ...defaultConfig(), tabletIp: '10.0.0.5', energy: { limitKw: 6 }, ui: { undoSeconds: 5 } };
+  const src = { ...sampleConfig(), tabletIp: '10.0.0.5', energy: { limitKw: 6 }, ui: { undoSeconds: 5 } };
   src.rooms = [{ name: 'A' }];
   src.presets = { whites: [{ id: 'x', name: 'X', kelvin: 3000 }] };
   delete src.outside;
@@ -176,7 +177,7 @@ test('withDefaults is pure, never overwrites present values, merges objects', ()
 });
 
 test('validate v2: numeric ranges', () => {
-  const bad = (fn) => { const c = defaultConfig(); fn(c); return validateConfig(c); };
+  const bad = (fn) => { const c = sampleConfig(); fn(c); return validateConfig(c); };
   for (const v of [0, -1, 0.4, 4.55, 30.1, 'x', NaN, Infinity]) assert.ok(bad((c) => { c.energy.limitKw = v; }).some((e) => /limitKw/.test(e)), `limitKw ${v}`);
   for (const v of [2, 31, 'x']) assert.ok(bad((c) => { c.ui.undoSeconds = v; }).some((e) => /undoSeconds/.test(e)), `undo ${v}`);
   for (const v of [14, 301]) assert.ok(bad((c) => { c.ui.homeAfterSeconds = v; }).some((e) => /homeAfterSeconds/.test(e)), `home ${v}`);
@@ -186,7 +187,7 @@ test('validate v2: numeric ranges', () => {
 });
 
 test('validate v2: sensors and label', () => {
-  const bad = (fn) => { const c = defaultConfig(); fn(c); return validateConfig(c); };
+  const bad = (fn) => { const c = sampleConfig(); fn(c); return validateConfig(c); };
   assert.ok(bad((c) => { c.rooms[0].temperature = 'light.x'; }).some((e) => /temperature/.test(e)));
   assert.ok(bad((c) => { c.rooms[0].humidity = 5; }).some((e) => /humidity/.test(e)));
   assert.ok(bad((c) => { c.outside.temperature = 'switch.x'; }).some((e) => /outside/.test(e)));
@@ -204,7 +205,7 @@ test('validate v2: sensors and label', () => {
 });
 
 test('validate v2: presets', () => {
-  const bad = (fn) => { const c = defaultConfig(); fn(c); return validateConfig(c); };
+  const bad = (fn) => { const c = sampleConfig(); fn(c); return validateConfig(c); };
   for (const k of [1499, 6501, 'x']) assert.ok(bad((c) => { c.presets.whites[0].kelvin = k; }).some((e) => /kelvin/.test(e)), `k ${k}`);
   for (const rgb of ['#FFF', 'F3B489', '#GGGGGG', '#F3B4890']) assert.ok(bad((c) => { c.presets.colors[0].rgb = rgb; }).some((e) => /rgb/.test(e)), rgb);
   assert.ok(bad((c) => { c.presets.colors[0].id = 'calda'; }).some((e) => /id ripetuto/.test(e)));
@@ -216,7 +217,7 @@ test('validate v2: presets', () => {
 });
 
 test('withDefaults fills a legacy room missing temperature/humidity and keeps present ones', () => {
-  const c = defaultConfig();
+  const c = sampleConfig();
   c.rooms = [{ name: 'A', lights: ['light.a'], covers: [] }, { name: 'B', lights: [], covers: [], temperature: 'sensor.t' }];
   const out = withDefaults(c);
   assert.equal(out.rooms[0].temperature, null);
@@ -226,13 +227,13 @@ test('withDefaults fills a legacy room missing temperature/humidity and keeps pr
 });
 
 test('validate: duplicate room names (case-insensitive) rejected', () => {
-  const c = defaultConfig();
+  const c = sampleConfig();
   c.rooms[1].name = ' ingresso';
   assert.ok(validateConfig(c).some((e) => /nome stanza ripetuto/.test(e)));
 });
 
 test('validate: sub-meters no duplicates, not total/garage, max 20', () => {
-  const bad = (fn) => { const c = defaultConfig(); fn(c); return validateConfig(c); };
+  const bad = (fn) => { const c = sampleConfig(); fn(c); return validateConfig(c); };
   assert.ok(bad((c) => { c.energy.subMeters = ['sensor.a', 'sensor.a']; }).some((e) => /ripetuto/.test(e)));
   assert.ok(bad((c) => { c.energy.totalPower = 'sensor.t'; c.energy.subMeters = ['sensor.t']; }).some((e) => /totalPower/.test(e)));
   assert.ok(bad((c) => { c.energy.garagePower = 'sensor.g'; c.energy.subMeters = ['sensor.g']; }).some((e) => /garagePower/.test(e)));
@@ -241,21 +242,21 @@ test('validate: sub-meters no duplicates, not total/garage, max 20', () => {
 });
 
 test('withDefaults uppercases preset rgb; lowercase accepted by validation', () => {
-  const c = defaultConfig();
+  const c = sampleConfig();
   c.presets.colors[0].rgb = '#f3b489';
   assert.deepEqual(validateConfig(c), []);
   assert.equal(withDefaults(c).presets.colors[0].rgb, '#F3B489');
 });
 
 test('validate R15: at most 8 rooms and at most 1 cover per room (Italian messages)', () => {
-  const c = defaultConfig();
+  const c = sampleConfig();
   assert.equal(c.rooms.length, 8);
   assert.deepEqual(validateConfig(c), []);
   c.rooms.push({ name: 'Nona', lights: [], covers: [], temperature: null, humidity: null });
   const errs = validateConfig(c);
   assert.equal(errs.length, 1);
   assert.match(errs[0], /al massimo 8 stanze/);
-  const d = defaultConfig();
+  const d = sampleConfig();
   d.rooms[1].covers.push('cover.seconda');
   const e2 = validateConfig(d);
   assert.equal(e2.length, 1);
@@ -265,14 +266,14 @@ test('validate R15: at most 8 rooms and at most 1 cover per room (Italian messag
 
 test('validate: limitKw 0.5-30 with at most one decimal (same as the settings page)', () => {
   for (const v of [0.5, 4.5, 12.3, 30]) {
-    const c = defaultConfig();
+    const c = sampleConfig();
     c.energy.limitKw = v;
     assert.deepEqual(validateConfig(c), [], `limit ${v}`);
   }
 });
 
 test('validateConfig messages are Italian', () => {
-  const c = defaultConfig();
+  const c = sampleConfig();
   c.tabletIp = 'x'; c.rooms[0].lights = ['sensor.x']; c.ui.undoSeconds = 99; c.presets.whites[0].kelvin = 1;
   for (const e of validateConfig(c)) assert.doesNotMatch(e, /\b(must|required|at most|duplicate)\b/, e);
 });
@@ -282,7 +283,7 @@ const at = new Date(2026, 11, 15, 9, 5, 7);
 test('R23 (a): an invalid existing file is copied to config.json.invalid-YYYYMMDD-HHMMSS once and the path is logged', () => {
   const d = tmpDir();
   const p = path.join(d, 'config.json');
-  const bad = JSON.stringify({ ...defaultConfig(), rooms: 'x' });
+  const bad = JSON.stringify({ ...sampleConfig(), rooms: 'x' });
   fs.writeFileSync(p, bad);
   const warns = [];
   const r = loadConfigWithStatus(p, { now: at, warn: (m) => warns.push(m) });
@@ -293,7 +294,7 @@ test('R23 (a): an invalid existing file is copied to config.json.invalid-YYYYMMD
   assert.equal(warns.length, 1);
   assert.ok(warns[0].includes(backup));
   // A second load in the same second never overwrites the first copy (different bytes -> new copy).
-  const bad2 = JSON.stringify({ ...defaultConfig(), rooms: 'y' });
+  const bad2 = JSON.stringify({ ...sampleConfig(), rooms: 'y' });
   fs.writeFileSync(p, bad2);
   const r2 = loadConfigWithStatus(p, { now: at, warn() {} });
   assert.equal(r2.error.backup, `${backup}-2`);
@@ -305,7 +306,7 @@ test('R23 (a): an invalid existing file is copied to config.json.invalid-YYYYMMD
 test('R23 (a): restarting on an unchanged invalid file reuses the existing identical backup', () => {
   const d = tmpDir();
   const p = path.join(d, 'config.json');
-  const bad = JSON.stringify({ ...defaultConfig(), rooms: 'x' });
+  const bad = JSON.stringify({ ...sampleConfig(), rooms: 'x' });
   fs.writeFileSync(p, bad);
   const first = loadConfigWithStatus(p, { now: at, warn() {} }).error.backup;
   const later = new Date(2026, 11, 16, 10, 0, 0);
@@ -333,18 +334,18 @@ test('R23 (a): corrupt JSON is backed up too; a missing or valid file is not', (
   assert.equal(fs.readFileSync(r.error.backup, 'utf8'), '{not json');
   const d2 = tmpDir();
   const p2 = path.join(d2, 'config.json');
-  saveConfig(p2, defaultConfig());
+  saveConfig(p2, sampleConfig());
   assert.equal(loadConfigWithStatus(p2, { now: at, warn() {} }).error, null);
   assert.deepEqual(fs.readdirSync(d2), ['config.json']);
 });
 
 test('R23 (b): defaults keep a valid tabletIp from the raw file; an invalid one is dropped', () => {
   const p = path.join(tmpDir(), 'config.json');
-  fs.writeFileSync(p, JSON.stringify({ ...defaultConfig(), tabletIp: '192.168.1.50', ui: { undoSeconds: 99 } }));
+  fs.writeFileSync(p, JSON.stringify({ ...sampleConfig(), tabletIp: '192.168.1.50', ui: { undoSeconds: 99 } }));
   const r = loadConfigWithStatus(p, { now: at, warn() {} });
   assert.match(r.error.message, /undoSeconds/);
-  assert.deepEqual(r.config, { ...defaultConfig(), tabletIp: '192.168.1.50' });
-  fs.writeFileSync(p, JSON.stringify({ ...defaultConfig(), tabletIp: '999.1.1.1' }));
+  assert.deepEqual(r.config, { ...sampleConfig(), tabletIp: '192.168.1.50' });
+  fs.writeFileSync(p, JSON.stringify({ ...sampleConfig(), tabletIp: '999.1.1.1' }));
   assert.equal(loadConfigWithStatus(p, { now: at, warn() {} }).config.tabletIp, null);
 });
 
@@ -367,14 +368,14 @@ test('R23 (b): parseable JSON never falls back to the regex (tabletIp of a non-o
 });
 
 test('lightHold: defaults to {}, seconds 0-60 per light/switch entity (Italian messages)', () => {
-  assert.deepEqual(defaultConfig().lightHold, {});
-  assert.deepEqual(withDefaults({ ...defaultConfig(), lightHold: undefined }).lightHold, undefined, 'present key kept as is');
-  const legacy = defaultConfig();
+  assert.deepEqual(sampleConfig().lightHold, {});
+  assert.deepEqual(withDefaults({ ...sampleConfig(), lightHold: undefined }).lightHold, undefined, 'present key kept as is');
+  const legacy = sampleConfig();
   delete legacy.lightHold;
   assert.deepEqual(withDefaults(legacy).lightHold, {}, 'an older file gets the empty default');
-  const ok = { ...defaultConfig(), lightHold: { 'light.switch_8_lightbulb': 10, 'switch.presa': 0, 'light.x': 60 } };
+  const ok = { ...sampleConfig(), lightHold: { 'light.switch_8_lightbulb': 10, 'switch.presa': 0, 'light.x': 60 } };
   assert.deepEqual(validateConfig(ok), []);
-  const errs = (lightHold) => validateConfig({ ...defaultConfig(), lightHold });
+  const errs = (lightHold) => validateConfig({ ...sampleConfig(), lightHold });
   assert.ok(errs([]).some((e) => /^lightHold: deve essere un oggetto/.test(e)));
   assert.ok(errs({ 'cover.x': 5 }).some((e) => /"cover\.x" deve iniziare con light\. o switch\./.test(e)));
   for (const v of [-1, 61, 2.5, '5', null]) {
@@ -383,20 +384,20 @@ test('lightHold: defaults to {}, seconds 0-60 per light/switch entity (Italian m
 });
 
 test('scenes: withDefaults fills scenes: [] on rooms', () => {
-  const c = defaultConfig();
+  const c = sampleConfig();
   delete c.rooms[1].scenes;
   assert.deepEqual(withDefaults(c).rooms[1].scenes, []);
 });
 
 test('scenes: a valid list passes', () => {
-  const c = defaultConfig();
+  const c = sampleConfig();
   c.rooms[1].scenes = [{ entity: 'script.sala_soft', name: 'Soft' }, { entity: 'scene.sala_cena', name: 'Cena' }];
   assert.deepEqual(validateConfig(c), []);
 });
 
 test('scenes: each bad value gives one Italian error naming the room', () => {
   const errs = (scenes) => {
-    const c = defaultConfig();
+    const c = sampleConfig();
     c.rooms[1].scenes = scenes;
     return validateConfig(c);
   };
@@ -417,7 +418,7 @@ test('scenes: each bad value gives one Italian error naming the room', () => {
 });
 
 test('offScript: null, missing or a script passes; anything else is one Italian error', () => {
-  const errs = (v) => { const c = defaultConfig(); c.rooms[1].offScript = v; return validateConfig(c); };
+  const errs = (v) => { const c = sampleConfig(); c.rooms[1].offScript = v; return validateConfig(c); };
   assert.deepEqual(errs('script.sala_spegni'), []);
   assert.deepEqual(errs(null), []);
   assert.deepEqual(errs(undefined), []);
