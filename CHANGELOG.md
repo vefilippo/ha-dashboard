@@ -3,6 +3,7 @@
 ## Unreleased
 
 Next version: 0.2.0
+- CI hardening: every GitHub Action is pinned to a commit (version in a comment), kept current by Dependabot.
 - Published image: every release tag publishes `ghcr.io/vefilippo/ha-dashboard` (amd64 and arm64; tags `X.Y.Z`, `X.Y`, `latest`); the README quick start runs it directly.
 
 ## 0.1.0 — 2026-12-16
