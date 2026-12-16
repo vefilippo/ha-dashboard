@@ -31,6 +31,7 @@ const CLICK_SUPPRESS_MS = 300; // the click right after the swipe's pointerup (e
 const DEFAULT_HOME_AFTER_S = 60;
 const DEFAULT_UNDO_S = 10;
 const LANGUAGE_WAIT_MS = 8000;
+const LANGUAGE_RETRY_MS = 3000;
 
 const $ = (id) => document.getElementById(id);
 
@@ -200,7 +201,13 @@ let renderQueued = false;
 function startLanguage(code) {
   if (languageLoading) return;
   languageLoading = true;
-  loadLanguage(code).then(() => {
+  loadLanguage(code).then((tr) => {
+    if (!tr) {
+      // Download failed (Wi-Fi blip, backend restarting): try again shortly, never render raw keys.
+      languageLoading = false;
+      setTimeout(() => { if (!loadedLanguage) startLanguage(store.view?.language || code); }, LANGUAGE_RETRY_MS);
+      return;
+    }
     loadedLanguage = code;
     document.documentElement.lang = code;
     applyTexts(document);

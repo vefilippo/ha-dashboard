@@ -87,7 +87,8 @@ export function applyTexts(root) {
   }
 }
 
-// Browser only: fetch the language (and English, the fallback) and make it active.
+// Browser only: fetch the language (and English, the fallback) and make it active. A failed download
+// sets nothing and returns null, so the page can retry: raw keys (or English on an Italian wall) never show.
 export async function loadLanguage(code) {
   const get = async (c) => {
     try {
@@ -98,7 +99,8 @@ export async function loadLanguage(code) {
     }
   };
   const [catalog, fallback] = await Promise.all([get(code), code === 'en' ? null : get('en')]);
-  const tr = createTranslator({ code, catalog: catalog ?? fallback ?? {}, fallback: code === 'en' ? catalog : fallback });
+  if (!catalog || (code !== 'en' && !fallback)) return null;
+  const tr = createTranslator({ code, catalog, fallback: code === 'en' ? catalog : fallback });
   setTranslator(tr);
   return tr;
 }

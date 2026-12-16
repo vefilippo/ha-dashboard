@@ -70,7 +70,8 @@ export function createApp({
   // Interface languages: the catalogs in <publicDir>/i18n (read once; a new file needs a restart).
   const i18nDir = path.join(publicDir, 'i18n');
   const languages = listLanguages(i18nDir);
-  const languageCodes = languages.map((l) => l.code);
+  // No readable language file at all: do not let that reject every config (no check rather than none allowed).
+  const languageCodes = languages.length ? languages.map((l) => l.code) : undefined;
   const englishCatalog = readCatalog(i18nDir, 'en');
   const translators = new Map();
   const translator = (code) => {

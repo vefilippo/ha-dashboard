@@ -461,7 +461,8 @@ async function save() {
 
 // Loads the texts of `code` and fills the static markup with them.
 async function useLanguage(code) {
-  await loadLanguage(code);
+  // A failed download: retry once, then English; texts never show as raw keys if either arrives.
+  if (!(await loadLanguage(code)) && !(await loadLanguage(code)) && code !== 'en') await loadLanguage('en');
   loadedLanguage = code;
   document.documentElement.lang = code;
   document.title = t('settings.pageTitle');
