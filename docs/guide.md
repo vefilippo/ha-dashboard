@@ -15,6 +15,29 @@ Undo window: "Esco di casa", "Sono a casa", "Spegni tutte" and "Apri/Chiudi tutt
 
 Energy and climate statistics come from the HA recorder (read-only): fetched after each HA connect, every 5 minutes and on settings save.
 
+## Languages
+
+The panel and the Settings page speak one language per install, chosen in Settings → Pannello ("Language"). English and Italian ship; saving another language reloads every open panel in it within a few seconds. Names that come from Home Assistant (entities, people) and names you type (rooms, scenes, presets, the city) are shown as they are.
+
+- A new install (no config file) starts in English. A config file saved before languages existed has no `language` and loads as Italian, so an existing install does not change.
+- Texts live in `solution/public/i18n/<code>.json`: a `_meta` block (`name` in the language itself, `locale` for number and date formatting, e.g. `en-GB`) and one key per text. `{placeholders}` are filled in; a text that depends on a number is an object of plural forms (`one`, `other`, and `few`/`many` where the language needs them). A key missing from a language falls back to English.
+- Validation errors travel as codes (`{ code, params }`, keys `errors.<code>`); the browser words them, logs word them in English.
+- The clock is 24-hour in every language.
+
+### Add a language
+
+1. Copy `solution/public/i18n/en.json` to `<code>.json`, where `<code>` is the two-letter ISO 639-1 code (`de`, `fr`…).
+2. Set `_meta.name` (the language's own name, as the picker shows it) and `_meta.locale` (`de-DE`, `fr-FR`…).
+3. Translate every value. Keep each `{placeholder}`; give plural texts every form your language uses.
+4. Run `npm test`: it lists any missing key, extra key, changed placeholder or missing plural form.
+5. Open a pull request. The new language appears in Settings after a restart.
+
+Write the copy, don't translate it word for word: short labels (they share the space the English and Italian use on a 1280 × 800 screen), what happened before what to do next, no jokes in errors.
+
+## A new install
+
+A new install has no rooms, no presence scripts, no weather and no sensors. Until they are set in Settings, the panel says so instead of showing empty widgets: Casa shows "No rooms yet" with the Settings address, the presence button and the weather stay hidden, and Energia and Clima show what they would show and where to set them up.
+
 ## Layout
 
 - `solution/` Docker build context (backend `src/`, frontend `public/`, `package.json`)
@@ -44,7 +67,7 @@ starts a fake HA (`tools/fake-ha.js`, seeded with the default config's entities 
 - `DEV_INVALID_CONFIG=1`: start from an invalid config file, to see the backup and the Settings warning.
 - `DEV_EMPTY=1`: start with no config file, like a new install (empty, English), to see the "not set up yet" states of Casa, Energia and Clima.
 
-Settings are edited from a browser on a PC or phone at `http://<host>:8125/settings` (http://localhost:8125/settings in dev); the tablet IP is blocked from it. One section at a time (left menu from 900 px wide, tabs below; the address keeps the place, e.g. `#stanze/2`, `#energia`): Stanze (a list of rooms with a summary, one room open: its lights, each with its wait in seconds, added from a search; one shutter; scenes — HA scripts or scenes, at most 6, the first runs on a tap; "Spegni con", an optional script that turns the lit room off instead of a plain turn-off, also used by "Spegni tutto"; temperature and humidity sensors; a room with a problem is marked "!"), Luci (white and colour presets, at most 12), Energia (total and garage power/energy sensors, sub-meters, contract limit 0,5–30 kW, weekdays for the average 1–20), Casa (Fuori: outside sensors and city; Meteo; Presenza: scripts, automations, Residenti group), Pannello (undo 3–30 s, return to Casa 15–300 s, "Mostra pioggia", tablet IP). At most 8 rooms (the Casa grid is 2 × 4) and one shutter per room. Config files from before the redesign are filled with defaults on load.
+Settings are edited from a browser on a PC or phone at `http://<host>:8125/settings` (http://localhost:8125/settings in dev); the tablet IP is blocked from it. Weather, the two presence scripts and the Residenti group are optional ("— none —"). One section at a time (left menu from 900 px wide, tabs below; the address keeps the place, e.g. `#stanze/2`, `#energia`): Stanze (a list of rooms with a summary, one room open: its lights, each with its wait in seconds, added from a search; one shutter; scenes — HA scripts or scenes, at most 6, the first runs on a tap; "Spegni con", an optional script that turns the lit room off instead of a plain turn-off, also used by "Spegni tutto"; temperature and humidity sensors; a room with a problem is marked "!"), Luci (white and colour presets, at most 12), Energia (total and garage power/energy sensors, sub-meters, contract limit 0,5–30 kW, weekdays for the average 1–20), Casa (Fuori: outside sensors and city; Meteo; Presenza: scripts, automations, Residenti group), Pannello (language, undo 3–30 s, return to Casa 15–300 s, "Mostra pioggia", tablet IP). At most 8 rooms (the Casa grid is 2 × 4) and one shutter per room. Config files from before the redesign are filled with defaults on load.
 
 An existing config file that cannot be parsed or fails validation is copied to `config.json.invalid-YYYYMMDD-HHMMSS` next to it (only once per distinct content; the path is logged) and the server runs on the defaults, keeping the file's tablet IP when it is a valid IPv4 (so the tablet stays locked out of Settings). The Settings page then shows a warning with the backup path until a valid save replaces the file.
 
