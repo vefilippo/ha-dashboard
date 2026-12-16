@@ -107,7 +107,7 @@ Then:
 | `script.esci` / `script.rientra` | what "I'm leaving" and "I'm home" do |
 | `group.residenti` | who counts as a resident, for the presence button and the chips |
 | your presence automations | the ones "Guests over" pauses |
-| power and energy sensors with long-term statistics | the Energia page |
+| power and energy sensors with long-term statistics | the Energy page |
 
 For the full reference (every page, every setting, the Synology deploy script, the tablet hardening tools), see **[docs/guide.md](docs/guide.md)**.
 
