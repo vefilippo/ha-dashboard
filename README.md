@@ -82,16 +82,18 @@ npm install
 npm run dev          # panel: http://localhost:8125/   settings: http://localhost:8125/settings
 ```
 
-**Run it for real.** Create a long-lived access token in HA (Profile → Security), then:
+**Run it for real.** Create a long-lived access token in HA (Profile → Security), then run the published image (amd64 and arm64):
 
 ```bash
-docker build -t ha-dashboard solution
 docker run -d --name ha-dashboard --network host --restart unless-stopped \
   -e HA_TOKEN=your-long-lived-token \
   -e HA_URL=http://192.168.1.10:8123 \
+  -e TZ=Europe/Rome \
   -v ha-dashboard-data:/data \
-  ha-dashboard
+  ghcr.io/vefilippo/ha-dashboard:latest
 ```
+
+Images are tagged `latest`, `X.Y` and `X.Y.Z` for every [release](https://github.com/vefilippo/ha-dashboard/releases). Settings live in the `/data` volume. Set `TZ` to your time zone, because the clock and the daily energy figures use it. To build the image yourself instead, run `docker build -t ha-dashboard solution` and use `ha-dashboard` as the image name.
 
 Then:
 
